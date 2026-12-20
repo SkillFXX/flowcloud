@@ -11,8 +11,9 @@ qui les entoure : comptes, groupes, partages, albums, corbeille, index de recher
 ## Ce qu'il faut
 
 - un serveur Linux avec Docker et Docker Compose (dans un conteneur LXC Proxmox, activer « nesting ») ;
-- une dizaine de Go libres pour les images, et de la mémoire : OnlyOffice et la lecture des
-  documents (Tika) en demandent chacun plus d'un Go. Comptez 4 Go au minimum ;
+- une dizaine de Go libres pour les images ;
+- de la mémoire : environ 1 Go au repos lors de nos essais, davantage à l'usage (OCR, édition).
+  Prévoyez 4 Go ;
 - pour l'accès depuis l'extérieur, un reverse proxy avec HTTPS.
 
 ## Installation

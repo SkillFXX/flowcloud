@@ -127,10 +127,13 @@ func Thumbnail(ctx context.Context, file string, video bool, dst string) error {
 	if video {
 		frame := dst + ".frame.jpg"
 		defer os.Remove(frame)
-		if _, err := run(ctx, time.Minute, "ffmpeg", "-v", "error", "-y", "-i", file, "-frames:v", "1", frame); err != nil {
+		if _, err := run(ctx, time.Minute, "ffmpeg", input([]string{"-v", "error", "-y"}, file, "-frames:v", "1", frame)...); err != nil {
 			return err
 		}
 		file = frame
+	}
+	if err := isPicture(file); err != nil {
+		return err
 	}
 	if _, err := run(ctx, time.Minute, "vipsthumbnail", file, "--size", "400x400>", "-o", dst+"[Q=75]"); err != nil {
 		return err
@@ -146,7 +149,7 @@ func Thumbnails(ctx context.Context, file string, video bool, small, large strin
 		defer os.Remove(frame)
 		var err error
 		for _, at := range []string{"1", "0"} { // certaines vidéos durent moins d'une seconde
-			_, err = run(ctx, 5*time.Minute, "ffmpeg", "-v", "error", "-y", "-ss", at, "-i", file, "-frames:v", "1", frame)
+			_, err = run(ctx, 5*time.Minute, "ffmpeg", input([]string{"-v", "error", "-y", "-ss", at}, file, "-frames:v", "1", frame)...)
 			if _, stat := os.Stat(frame); err == nil && stat == nil {
 				break
 			}
@@ -155,6 +158,9 @@ func Thumbnails(ctx context.Context, file string, video bool, small, large strin
 			return err
 		}
 		file = frame
+	}
+	if err := isPicture(file); err != nil {
+		return err
 	}
 	for _, t := range []struct{ dst, size string }{{large, "2048x2048>"}, {small, "500x500>"}} {
 		if _, err := run(ctx, 5*time.Minute, "vipsthumbnail", file, "--size", t.size, "-o", t.dst+"[Q=78]"); err != nil {
@@ -174,8 +180,9 @@ func Playable(ctx context.Context, file string) bool {
 	default:
 		return false
 	}
-	out, err := run(ctx, time.Minute, "ffprobe", "-v", "error", "-select_streams", "v:0",
+	probe := append(append([]string{"-v", "error"}, videoInput...), "-select_streams", "v:0",
 		"-show_entries", "stream=codec_name", "-of", "csv=p=0", file)
+	out, err := run(ctx, time.Minute, "ffprobe", probe...)
 	switch strings.Trim(string(out), " ,\n") {
 	case "h264", "vp8", "vp9", "av1":
 		return err == nil
@@ -187,9 +194,9 @@ func Playable(ctx context.Context, file string) bool {
 func Transcode(ctx context.Context, file, dst string) error {
 	tmp := dst + ".tmp.mp4"
 	defer os.Remove(tmp)
-	if _, err := run(ctx, 2*time.Hour, "ffmpeg", "-v", "error", "-y", "-i", file,
+	if _, err := run(ctx, 2*time.Hour, "ffmpeg", input([]string{"-v", "error", "-y"}, file,
 		"-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-		"-c:a", "aac", "-movflags", "+faststart", tmp); err != nil {
+		"-c:a", "aac", "-movflags", "+faststart", tmp)...); err != nil {
 		return err
 	}
 	return os.Rename(tmp, dst)

@@ -30,12 +30,12 @@ Compléter `.env`. `DB_PASSWORD` est obligatoire :
 openssl rand -hex 24
 ```
 
-`PUID` et `PGID` sont ceux de l'utilisateur à qui appartiendront les fichiers (`id -u`, `id -g`).
-Créer ensuite le dossier des données (`DATA_DIR`) à son nom **avant le premier lancement**, sinon
-Docker le crée au nom de `root` et FlowCloud ne peut pas y écrire :
+FlowCloud tourne avec l'utilisateur `PUID:PGID` (1000 par défaut), à qui doit appartenir le dossier
+des données (`DATA_DIR`). Le créer **avant le premier lancement**, avec les mêmes numéros que dans
+`.env`, sinon FlowCloud ne peut pas y écrire et redémarre en boucle :
 
 ```bash
-sudo install -d -o "$(id -u)" -g "$(id -g)" /srv/flowcloud-data
+sudo install -d -o 1000 -g 1000 /srv/flowcloud-data
 ```
 
 Lancer (la première fois, la construction prend plusieurs minutes) :

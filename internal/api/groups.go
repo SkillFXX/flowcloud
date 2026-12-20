@@ -179,7 +179,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, u user) erro
 	}
 	// On ne peut pas se retirer soi-même : il reste ainsi toujours un administrateur.
 	if id == u.ID && (in.Admin != nil || in.Disabled != nil || in.Password != nil) {
-		return fail(http.StatusBadRequest, "pour votre propre compte, utilisez « Changer mon mot de passe »")
+		return fail(http.StatusBadRequest, "pour votre propre compte, passez par Paramètres")
 	}
 	var hash *string
 	if in.Password != nil {

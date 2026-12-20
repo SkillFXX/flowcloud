@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -257,6 +258,12 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 	if err != nil {
 		return err
 	}
+	// Les droits ont pu être retirés depuis l'ouverture du document.
+	if allowed, err := s.anyMayEdit(r.Context(), cb.Users, d); err != nil {
+		return err
+	} else if !allowed {
+		return errForbidden
+	}
 	full, ok := s.current(d)
 	if !ok {
 		// Supprimé ou déplacé hors de FlowCloud pendant l'édition : on ne perd pas le travail.
@@ -300,4 +307,40 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 			cb.Key, storage.Inode(info), info.Size(), info.ModTime().UnixNano())
 		return err
 	})
+}
+
+// anyMayEdit : au moins un des auteurs de l'enregistrement peut-il encore modifier ce document ?
+// Sans auteur annoncé par OnlyOffice, on enregistre.
+func (s *Server) anyMayEdit(ctx context.Context, users []string, d doc) (bool, error) {
+	if len(users) == 0 {
+		return true, nil
+	}
+	for _, name := range users {
+		id, err := strconv.ParseInt(name, 10, 64)
+		if err != nil {
+			continue
+		}
+		var member bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM members m JOIN users u ON u.id = m.user_id
+			AND NOT u.disabled WHERE m.space_id = $1 AND m.user_id = $2 AND m.role <> 'viewer')`, d.space, id).
+			Scan(&member); err != nil {
+			return false, err
+		}
+		if member {
+			return true, nil
+		}
+		shares, err := s.shares(ctx, `WHERE sh.space_id = $1 AND sh.can_write AND `+receivedBy("$2")+`
+			AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND NOT u.disabled)`, d.space, id)
+		if err != nil {
+			return false, err
+		}
+		for _, sh := range shares {
+			// Un document déplacé hors de FlowCloud n'est plus « actif » mais reste couvert.
+			if sh.State != "suspended" && sh.State != "expired" && sh.State != "trashed" &&
+				(d.path == sh.Path || strings.HasPrefix(d.path, sh.Path+"/")) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

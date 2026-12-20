@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -175,11 +176,28 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.Handle("/", s.spa())
 	return protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mux.ServeHTTP(w, r)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		// Seule une requête acceptée a pu modifier le disque : un inconnu ne doit pas pouvoir
+		// provoquer des rescans en boucle.
+		out := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		mux.ServeHTTP(out, r)
+		if out.code < 400 {
 			s.changed()
 		}
 	}))
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.code = code
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // protect bloque les requêtes venues d'un autre site : toute modification doit porter un
@@ -189,6 +207,7 @@ func protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'self'")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-FlowCloud") == "" &&
 			r.URL.Path != "/api/onlyoffice/callback" {
 			reply(w, errForbidden)
@@ -242,6 +261,8 @@ func reply(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &he):
 		code, msg = he.code, he.msg
+	case errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG):
+		code, msg = http.StatusBadRequest, storage.ErrBadPath.Error()
 	case errors.Is(err, storage.ErrBadPath):
 		code, msg = http.StatusBadRequest, err.Error()
 	case errors.Is(err, storage.ErrExists):

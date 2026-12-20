@@ -5,6 +5,9 @@ const headers = { 'X-FlowCloud': '1' };
 async function check(res) {
 	if (res.ok) return res;
 	const body = await res.json().catch(() => ({}));
+	// Session expirée ou fermée ailleurs : recharger ramène à la page de connexion.
+	const path = new URL(res.url).pathname;
+	if (res.status === 401 && path !== '/api/login' && !path.startsWith('/api/public/')) location.reload();
 	const err = new Error(body.error || `erreur ${res.status}`);
 	err.status = res.status;
 	throw err;

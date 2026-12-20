@@ -19,9 +19,19 @@ const (
 
 var b64 = base64.RawStdEncoding
 
+// Chaque calcul prend 19 Mo : en limiter le nombre simultané évite qu'une rafale de
+// connexions sature la mémoire.
+var slots = make(chan struct{}, 4)
+
+func derive(password string, salt []byte) []byte {
+	slots <- struct{}{}
+	defer func() { <-slots }()
+	return argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, 32)
+}
+
 func HashPassword(password string) string {
 	salt := random(16)
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, 32)
+	key := derive(password, salt)
 	return b64.EncodeToString(salt) + "$" + b64.EncodeToString(key)
 }
 
@@ -35,7 +45,7 @@ func CheckPassword(hash, password string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	got := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, 32)
+	got := derive(password, salt)
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 

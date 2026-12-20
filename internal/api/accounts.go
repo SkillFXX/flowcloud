@@ -46,7 +46,11 @@ func (l *limiter) recent(key string) int {
 	if l.fails == nil {
 		l.fails = map[string][]time.Time{}
 	}
-	l.fails[key] = kept
+	if len(kept) == 0 {
+		delete(l.fails, key) // ne pas retenir chaque nom jamais essayé
+	} else {
+		l.fails[key] = kept
+	}
 	return len(kept)
 }
 
@@ -76,6 +80,9 @@ func (s *Server) currentUser(r *http.Request) (user, error) {
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
 	ctx := r.Context()
 	token, hash := auth.NewToken()
+	if _, err := s.DB.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
+		return err
+	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO sessions VALUES ($1, $2, $3)`, hash, userID, time.Now().Add(sessionTTL)); err != nil {
 		return err
 	}
@@ -168,6 +175,8 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+var unknownHash = sync.OnceValue(func() string { return auth.HashPassword("compte inconnu") })
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	var c credentials
 	if err := readJSON(w, r, &c); err != nil {
@@ -181,7 +190,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	var hash string
 	err := s.DB.QueryRow(r.Context(), `SELECT id, password_hash FROM users WHERE username = $1 AND NOT disabled`,
 		strings.ToLower(c.Username)).Scan(&id, &hash)
-	if err != nil || !auth.CheckPassword(hash, c.Password) {
+	if err != nil {
+		hash = unknownHash() // même durée de réponse que le compte existe ou non
+	}
+	if !auth.CheckPassword(hash, c.Password) || err != nil {
 		s.logins.add(key)
 		return fail(http.StatusUnauthorized, "identifiants incorrects")
 	}

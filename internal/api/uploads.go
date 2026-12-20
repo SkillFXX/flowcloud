@@ -12,10 +12,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/auth"
 	"flowcloud/internal/media"
@@ -27,6 +30,7 @@ type upload struct {
 	Space  string `json:"space"` // espace ou partage reçu
 	Path   string `json:"path"`  // destination, relative à Space
 	Size   int64  `json:"size"`
+	Dest   int64  `json:"dest"` // espace qui recevra le fichier, pour le quota
 }
 
 func (s *Server) uploadFiles(id string) (data, info string) {
@@ -64,13 +68,18 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, u user) er
 	if _, ok := media.Kind(meta["filename"]); l.Kind == "photos" && !ok {
 		return fail(http.StatusBadRequest, "seules les photos et les vidéos vont dans une photothèque")
 	}
-	if err := s.checkQuota(r.Context(), l.Space, size); err != nil {
+	s.cleanUploads()
+	reserved, err := s.reserved(r.Context(), l.Space)
+	if err != nil {
+		return err
+	}
+	if err := s.checkQuota(r.Context(), l.Space, size+reserved); err != nil {
 		return err
 	}
 	_, hash := auth.NewToken()
 	id := hex.EncodeToString(hash[:16])
 	data, info := s.uploadFiles(id)
-	up := upload{u.ID, r.PathValue("space"), target, size}
+	up := upload{u.ID, r.PathValue("space"), target, size, l.Space}
 	b, err := json.Marshal(up)
 	if err != nil {
 		return err
@@ -207,4 +216,52 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) err
 	s.record(r.Context(), l.Space, path.Join(path.Dir(l.Path), filepath.Base(final)), u.ID, "uploaded", "")
 	s.uploads.Delete(id)
 	return os.Remove(info)
+}
+
+const (
+	uploadKept   = 24 * time.Hour   // au-delà, un envoi interrompu ne peut plus reprendre
+	uploadActive = 15 * time.Minute // en deçà, sa taille est réservée sur le quota
+)
+
+// cleanUploads retire les envois abandonnés et les fichiers de travail oubliés.
+func (s *Server) cleanUploads() {
+	entries, _ := os.ReadDir(s.Store.UploadDir())
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasSuffix(name, ".json") {
+			continue // suit son fichier .part
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > uploadKept {
+			os.Remove(filepath.Join(s.Store.UploadDir(), name))
+			if base, ok := strings.CutSuffix(name, ".part"); ok {
+				os.Remove(filepath.Join(s.Store.UploadDir(), base+".json"))
+				s.uploads.Delete(base)
+			}
+		}
+	}
+}
+
+// reserved additionne les envois en cours vers les dossiers du même propriétaire.
+func (s *Server) reserved(ctx context.Context, space int64) (int64, error) {
+	rows, err := s.DB.Query(ctx, `SELECT o.id FROM spaces s JOIN spaces o ON o.owner_id = s.owner_id WHERE s.id = $1`, space)
+	if err != nil {
+		return 0, err
+	}
+	same, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	infos, _ := filepath.Glob(filepath.Join(s.Store.UploadDir(), "*.json"))
+	for _, file := range infos {
+		data, err := os.Stat(strings.TrimSuffix(file, ".json") + ".part")
+		if err != nil || time.Since(data.ModTime()) > uploadActive {
+			continue
+		}
+		var up upload
+		if b, err := os.ReadFile(file); err == nil && json.Unmarshal(b, &up) == nil && slices.Contains(same, up.Dest) {
+			total += up.Size
+		}
+	}
+	return total, nil
 }

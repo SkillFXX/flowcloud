@@ -79,6 +79,13 @@ func TestOffice(t *testing.T) {
 		t.Fatalf("modifié par une requête refusée : %q", b)
 	}
 
+	// Un auteur qui n'a plus le droit de modifier ne peut plus enregistrer.
+	save["users"] = []string{"999"}
+	if code := send(secret, save); code != 403 {
+		t.Errorf("auteur sans droit : %d", code)
+	}
+	save["users"] = []string{"1"}
+
 	// Enregistrement intermédiaire puis final ; le partage survit au remplacement du fichier.
 	for _, status := range []int{6, 2} {
 		save["status"] = status

@@ -218,6 +218,21 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request, u user) error 
 	if dest.Kind != "photos" || dest.Space == m.space {
 		return errBadInput
 	}
+	info, err := os.Stat(m.full)
+	if err != nil {
+		return err
+	}
+	// Déplacer chez soi n'occupe rien de plus.
+	var sameOwner bool
+	if err := s.DB.QueryRow(r.Context(), `SELECT count(DISTINCT owner_id) = 1 FROM spaces WHERE id IN ($1, $2)`,
+		m.space, dest.Space).Scan(&sameOwner); err != nil {
+		return err
+	}
+	if !in.Move || !sameOwner {
+		if err := s.checkQuota(r.Context(), dest.Space, info.Size()); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dest.Full), 0o750); err != nil {
 		return err
 	}

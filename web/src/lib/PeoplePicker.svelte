@@ -1,6 +1,7 @@
 <script>
 	// Barre de recherche d'une personne ou d'un groupe.
-	import { Search, Users } from '@lucide/svelte';
+	import { Search } from '@lucide/svelte';
+	import Avatar from './Avatar.svelte';
 
 	// exclude : ceux qui ont déjà accès, sous la forme « u:nom » ou « g:nom »
 	let { people, groups, exclude, onpick } = $props();
@@ -64,7 +65,7 @@
 				<!-- preventDefault : le champ garde le focus pendant le clic -->
 				<li role="option" aria-selected={i === index}>
 					<button type="button" onmousedown={(e) => e.preventDefault()} onclick={() => pick(m)}>
-						<span class="avatar">{#if m.group}<Users size={16} />{:else}{m.name[0].toUpperCase()}{/if}</span>
+						<Avatar username={m.detail} group={m.group} size={1.9} />
 						<span class="name">{m.name}</span>
 						<span class="muted">{m.group ? m.detail : m.name === m.detail ? '' : m.detail}</span>
 					</button>
@@ -121,16 +122,6 @@
 	.name {
 		flex: 1;
 		text-align: left;
-	}
-	.avatar {
-		display: grid;
-		place-items: center;
-		width: 1.9rem;
-		height: 1.9rem;
-		border-radius: 999px;
-		background: var(--accent-soft);
-		color: var(--accent);
-		font-weight: 600;
 	}
 	.none {
 		padding: 0.6rem;

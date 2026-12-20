@@ -209,3 +209,8 @@ CREATE TABLE IF NOT EXISTS pins (
 -- Profil. L'e-mail n'est qu'une information : la connexion se fait par nom d'utilisateur.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT '';
+-- avatar : version de la photo de profil (0 = aucune). quota en octets (0 = sans limite).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT 'auto';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'fr';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar bigint NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS quota bigint NOT NULL DEFAULT 0;

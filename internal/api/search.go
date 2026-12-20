@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"flowcloud/internal/storage"
 )
@@ -67,7 +68,20 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 	return out, nil
 }
 
-const searchSQL = `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) AS query)
+// prefixQuery cherche aussi les mots qui commencent par ceux saisis (« factu » trouve
+// « facture »). Une recherche avec guillemets ou exclusion est laissée telle quelle.
+func prefixQuery(q string) string {
+	if strings.ContainsRune(q, '"') || strings.HasPrefix(q, "-") || strings.Contains(q, " -") {
+		return ""
+	}
+	words := strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i, w := range words {
+		words[i] = w + ":*"
+	}
+	return strings.Join(words, " & ")
+}
+
+const searchSQL = `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query)
 	SELECT path, is_dir, inode,
 		CASE WHEN content <> '' AND tsv @@ query THEN ts_headline('fc_fr', left(content, 100000), query,
 			E'StartSel=\x01, StopSel=\x02, MaxFragments=2, MaxWords=18, MinWords=8, FragmentDelimiter=" … "')
@@ -89,7 +103,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	for _, sc := range scopes {
-		rows, err := s.DB.Query(r.Context(), searchSQL, sc.space, sc.prefix, like, q)
+		rows, err := s.DB.Query(r.Context(), searchSQL, sc.space, sc.prefix, like, q, prefixQuery(q))
 		if err != nil {
 			return err
 		}

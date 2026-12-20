@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -253,4 +254,24 @@ func Size(full string) int64 {
 		return nil
 	})
 	return n
+}
+
+// TrashSize mesure un élément de la corbeille.
+func (s *Store) TrashSize(id int64) int64 { return Size(s.trashDir(id)) }
+
+// AvatarFile : la photo de profil d'un compte.
+func (s *Store) AvatarFile(id int64) string {
+	return filepath.Join(s.root, internalDir, "avatars", strconv.FormatInt(id, 10)+".jpg")
+}
+
+// WriteAvatar remplace la photo de profil d'un compte.
+func (s *Store) WriteAvatar(id int64, b []byte) error {
+	file := s.AvatarFile(id)
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file+".tmp", b, 0o640); err != nil {
+		return err
+	}
+	return os.Rename(file+".tmp", file)
 }

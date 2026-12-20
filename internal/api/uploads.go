@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -62,6 +63,9 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, u user) er
 	}
 	if _, ok := media.Kind(meta["filename"]); l.Kind == "photos" && !ok {
 		return fail(http.StatusBadRequest, "seules les photos et les vidéos vont dans une photothèque")
+	}
+	if err := s.checkQuota(r.Context(), l.Space, size); err != nil {
+		return err
 	}
 	_, hash := auth.NewToken()
 	id := hex.EncodeToString(hash[:16])
@@ -182,6 +186,14 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) err
 	defer s.tree.Unlock()
 	l, err := s.resolve(r, u, up.Path, true)
 	if err != nil {
+		return err
+	}
+	// Revérifié à la fin : d'autres envois ont pu remplir le quota entre-temps.
+	if err := s.checkQuota(r.Context(), l.Space, up.Size); err != nil {
+		if errors.Is(err, errQuota) {
+			os.Remove(data)
+			os.Remove(info)
+		}
 		return err
 	}
 	target := l.Full

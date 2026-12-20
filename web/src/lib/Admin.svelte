@@ -1,9 +1,11 @@
 <script>
-	import { EllipsisVertical, KeyRound, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2, UserCheck, UserPlus, UserX, Users, X } from '@lucide/svelte';
-	import { api } from './api.js';
+	import { EllipsisVertical, Pencil, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X } from '@lucide/svelte';
+	import { api, formatSize } from './api.js';
 	import { display, loadPeople } from './people.svelte.js';
 	import Menu from './Menu.svelte';
 	import Modal from './Modal.svelte';
+	import Avatar from './Avatar.svelte';
+	import UserEditor from './UserEditor.svelte';
 
 	let { me, onchange } = $props();
 	let tab = $state('users');
@@ -12,6 +14,7 @@
 	let groupId = $state(0);
 	let menu = $state(null);
 	let dialog = $state(null);
+	let edited = $state(null); // compte dont la fiche est ouverte
 	let message = $state({ text: '', error: false });
 	const group = $derived(groups.find((g) => g.id === groupId) ?? groups[0]);
 
@@ -37,27 +40,19 @@
 
 	function userMenu(event, user) {
 		const box = event.currentTarget.getBoundingClientRect();
-		menu = {
-			x: box.left,
-			y: box.bottom,
-			items: [
-				{ label: 'Changer le mot de passe', icon: KeyRound, run: () => (dialog = { type: 'password', user, password: '' }) },
+		const items = [{ label: 'Gérer le compte', icon: Pencil, run: () => (edited = user) }];
+		if (user.username !== me) {
+			items.push(
 				user.admin
 					? { label: 'Retirer les droits d’administration', icon: ShieldOff, run: () => update(user, { admin: false }, 'Droits retirés.') }
-					: { label: 'Rendre administrateur', icon: ShieldCheck, run: () => update(user, { admin: true }, 'Droits accordés.') },
-				user.disabled
-					? { label: 'Réactiver le compte', icon: UserCheck, run: () => update(user, { disabled: false }, 'Compte réactivé.') }
-					: { label: 'Désactiver le compte', icon: UserX, danger: true, run: () => update(user, { disabled: true }, 'Compte désactivé : ses fichiers sont conservés.') }
-			]
-		};
+					: { label: 'Rendre administrateur', icon: ShieldCheck, run: () => update(user, { admin: true }, 'Droits accordés.') }
+			);
+		}
+		menu = { x: box.left, y: box.bottom, items };
 	}
 
 	function submit(event) {
 		event.preventDefault();
-		if (dialog.type === 'password') {
-			const { user, password } = dialog;
-			return update(user, { password }, `Mot de passe de ${user.username} changé.`);
-		}
 		if (dialog.type === 'user') {
 			const { username, password, admin } = dialog;
 			return run(() => api('POST', '/users', { username: username.toLowerCase(), password, admin }), 'Compte créé.');
@@ -85,7 +80,7 @@
 	<ul class="rows">
 		{#each users as user (user.id)}
 			<li class={{ off: user.disabled }}>
-				<span class="avatar" aria-hidden="true">{user.username[0].toUpperCase()}</span>
+				<Avatar username={user.username} size={2.2} />
 				<span class="grow">
 					<strong>{user.name || user.username}{user.username === me ? ' (vous)' : ''}</strong>
 					<span class="muted small">{[user.name ? user.username : '', user.email].filter(Boolean).join(' · ')}</span>
@@ -93,11 +88,8 @@
 				{#if user.admin}<span class="badge">Administrateur</span>{/if}
 				{#if user.disabled}<span class="badge">Désactivé</span>{/if}
 				<span class="muted small">{groups.filter((g) => g.members.includes(user.username)).map((g) => g.name).join(', ')}</span>
-				{#if user.username !== me}
-					<button class="icon" aria-label="Actions sur {user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
-				{:else}
-					<span class="spacer"></span>
-				{/if}
+				<span class="muted small">{formatSize(user.used)}{user.quota ? ` / ${formatSize(user.quota)}` : ''}</span>
+				<button class="icon" aria-label="Actions sur {user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
 			</li>
 		{/each}
 	</ul>
@@ -121,7 +113,7 @@
 			<ul class="rows">
 				{#each group.members as name (name)}
 					<li>
-						<span class="avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
+						<Avatar username={name} size={2.2} />
 						<span class="grow">{display(name)}</span>
 						<button class="icon" aria-label="Retirer {name}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
 					</li>
@@ -148,11 +140,23 @@
 	<button onclick={() => run(() => api('POST', '/rescan'), 'Rescan lancé.')}><RefreshCw size={17} />Rescanner les fichiers du disque</button>
 {/if}
 
+{#if edited}
+	<UserEditor
+		account={edited}
+		self={edited.username === me}
+		onclose={() => (edited = null)}
+		onchange={async () => {
+			await load();
+			await onchange();
+		}}
+	/>
+{/if}
+
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 {#if dialog}
 	<Modal
-		title={dialog.type === 'password' ? `Mot de passe de ${dialog.user.username}` : dialog.type === 'user' ? 'Nouveau compte' : 'Nouveau groupe'}
+		title={dialog.type === 'user' ? 'Nouveau compte' : 'Nouveau groupe'}
 		onclose={() => (dialog = null)}
 	>
 		<form onsubmit={submit}>
@@ -160,15 +164,9 @@
 				<!-- svelte-ignore a11y_autofocus -->
 				<input type="text" placeholder="Nom du groupe (Famille, Asso…)" aria-label="Nom du groupe" required autofocus bind:value={dialog.name} />
 			{:else}
-				{#if dialog.type === 'user'}
-					<input type="text" placeholder="Nom d'utilisateur" aria-label="Nom d'utilisateur" autocomplete="off" autocapitalize="none" required bind:value={dialog.username} />
-				{/if}
+				<input type="text" placeholder="Nom d'utilisateur" aria-label="Nom d'utilisateur" autocomplete="off" autocapitalize="none" required bind:value={dialog.username} />
 				<input type="password" placeholder="Mot de passe (10 caractères min.)" aria-label="Mot de passe" autocomplete="new-password" minlength="10" required bind:value={dialog.password} />
-				{#if dialog.type === 'user'}
-					<label><input type="checkbox" bind:checked={dialog.admin} /> Administrateur</label>
-				{:else}
-					<p class="muted small">La personne sera déconnectée de tous ses appareils.</p>
-				{/if}
+				<label><input type="checkbox" bind:checked={dialog.admin} /> Administrateur</label>
 			{/if}
 			<button class="primary">Valider</button>
 			{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
@@ -220,16 +218,6 @@
 		flex: 1;
 		min-width: 6rem;
 	}
-	.avatar {
-		display: grid;
-		place-items: center;
-		width: 2.2rem;
-		height: 2.2rem;
-		border-radius: 999px;
-		background: var(--accent-soft);
-		color: var(--accent);
-		font-weight: 600;
-	}
 	.badge {
 		font-size: 0.8rem;
 		padding: 0.1rem 0.6rem;
@@ -240,15 +228,12 @@
 		display: flex;
 		flex-direction: column;
 	}
-	.off .avatar,
+	.off :global(.avatar),
 	.off strong {
 		opacity: 0.5;
 	}
 	.small {
 		font-size: 0.85rem;
-	}
-	.spacer {
-		width: 2.4rem;
 	}
 	form {
 		display: flex;

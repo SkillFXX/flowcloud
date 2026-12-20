@@ -16,6 +16,8 @@
 	import Trash from '#lib/Trash.svelte';
 	import Settings from '#lib/Settings.svelte';
 	import { display, loadPeople } from '#lib/people.svelte.js';
+	import { theme, applyTheme, chooseTheme } from '#lib/theme.svelte.js';
+	import Avatar from '#lib/Avatar.svelte';
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
 	import Search from '#lib/Search.svelte';
@@ -30,7 +32,6 @@
 	let menu = $state(null);
 	let sharing = $state(null); // galerie dont la fenêtre de partage est ouverte
 	let creating = $state(null); // { name, error }
-	let theme = $state(document.documentElement.dataset.theme);
 	let searchInput = $state();
 
 	const params = $derived(page.url.searchParams);
@@ -49,6 +50,7 @@
 		try {
 			status = await api('GET', '/status');
 			features.office = status.office;
+			if (status.user) applyTheme(status.user.theme);
 			if (status.user) {
 				spaces = await api('GET', '/spaces');
 				disk = await api('GET', '/storage');
@@ -107,11 +109,7 @@
 		menu = { x: event.clientX, y: event.clientY, items: [{ label: 'Retirer des épinglés', icon: PinOff, run: () => togglePin(p.space, p.path) }] };
 	}
 
-	function toggleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.dataset.theme = theme;
-		localStorage.setItem('theme', theme);
-	}
+	const toggleTheme = () => chooseTheme(theme.shown === 'dark' ? 'light' : 'dark').catch(() => {});
 
 	async function logout() {
 		await api('POST', '/logout');
@@ -220,17 +218,17 @@
 				</form>
 				{/if}
 				<button class="icon" aria-label="Changer de thème" title="Thème clair ou sombre" onclick={toggleTheme}>
-					{#if theme === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
+					{#if theme.shown === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
 				</button>
 				<button class="icon" aria-label="Paramètres" title="Paramètres" onclick={() => navigate({ view: 'settings' })}><Settings2 size={20} /></button>
 				<button
-					class="avatar"
+					class="account"
 					aria-label="Compte {display(status.user.username)}"
 					onclick={(e) =>
 						below(e, [
 							{ label: 'Paramètres', icon: Settings2, run: () => navigate({ view: 'settings' }) },
 							{ label: `Se déconnecter (${display(status.user.username)})`, icon: LogOut, run: logout }
-						])}>{display(status.user.username)[0].toUpperCase()}</button
+						])}><Avatar username={status.user.username} size={2.5} /></button
 				>
 			</header>
 			<main>
@@ -465,19 +463,14 @@
 			display: inline-flex;
 		}
 	}
-	.avatar {
+	.account {
 		width: 2.5rem;
 		height: 2.5rem;
 		padding: 0;
 		flex: none;
 		border: 0;
 		border-radius: 999px;
-		background: #b4533f;
-		color: white;
-		font-size: 1.1rem;
-	}
-	.avatar:hover {
-		background: #c05d48;
+		background: none;
 	}
 	main {
 		flex: 1;

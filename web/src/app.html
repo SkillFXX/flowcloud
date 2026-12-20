@@ -7,8 +7,9 @@
 		<title>FlowCloud</title>
 		<script>
 			// Avant l'affichage, pour éviter un éclair dans le mauvais thème.
+			const choice = localStorage.getItem('theme');
 			document.documentElement.dataset.theme =
-				localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+				choice === 'light' || choice === 'dark' ? choice : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 		</script>
 		%sveltekit.head%
 	</head>

@@ -66,6 +66,7 @@
 		<ul>
 			{#each shares as s (s.group + s.target)}
 				<AccessRow
+					username={s.target}
 					name={s.group ? s.target : display(s.target)}
 					group={s.group}
 					canWrite={s.canWrite}

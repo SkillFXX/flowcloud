@@ -68,7 +68,19 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 	return nil
 }
 
-func (s *Server) diskUsage(w http.ResponseWriter, r *http.Request, _ user) error {
+func (s *Server) diskUsage(w http.ResponseWriter, r *http.Request, u user) error {
+	// Avec un quota, c'est lui qui intéresse la personne, pas le disque du serveur.
+	var quota int64
+	if err := s.DB.QueryRow(r.Context(), `SELECT quota FROM users WHERE id = $1`, u.ID).Scan(&quota); err != nil {
+		return err
+	}
+	if quota > 0 {
+		used, err := s.usage(r.Context(), u.ID)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusOK, map[string]uint64{"total": uint64(quota), "used": uint64(used)})
+	}
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(s.Store.UploadDir(), &st); err != nil {
 		return err

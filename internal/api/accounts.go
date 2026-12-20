@@ -91,7 +91,11 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := map[string]any{"configured": configured, "user": nil, "office": s.Office.Enabled(), "canSetup": direct(r)}
 	if u, err := s.currentUser(r); err == nil {
-		out["user"] = u
+		var theme string
+		if err := s.DB.QueryRow(r.Context(), `SELECT theme FROM users WHERE id = $1`, u.ID).Scan(&theme); err != nil {
+			return err
+		}
+		out["user"] = map[string]any{"id": u.ID, "username": u.Username, "admin": u.Admin, "theme": theme}
 	}
 	return writeJSON(w, http.StatusOK, out)
 }
@@ -203,7 +207,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin, disabled, display_name, email FROM users ORDER BY username`)
+	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin, disabled, display_name, email, quota, avatar, 0::bigint
+		FROM users ORDER BY username`)
 	if err != nil {
 		return err
 	}
@@ -214,10 +219,18 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ user) error
 		Disabled bool   `json:"disabled"`
 		Name     string `json:"name"`
 		Email    string `json:"email"`
+		Quota    int64  `json:"quota"`
+		Avatar   int64  `json:"avatar"`
+		Used     int64  `json:"used"`
 	}
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[account])
 	if err != nil {
 		return err
+	}
+	for i := range users {
+		if users[i].Used, err = s.usage(r.Context(), users[i].ID); err != nil {
+			return err
+		}
 	}
 	return writeJSON(w, http.StatusOK, users)
 }

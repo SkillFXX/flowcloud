@@ -41,6 +41,9 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 	if info, err := os.Stat(filepath.Dir(l.Full)); err != nil || !info.IsDir() {
 		return storage.ErrNotFound
 	}
+	if err := s.checkQuota(r.Context(), l.Space, int64(len(content))); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(s.Store.UploadDir(), "new-*")
 	if err != nil {
 		return err

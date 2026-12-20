@@ -72,6 +72,7 @@
 	<ul>
 		{#each people as s (s.id)}
 			<AccessRow
+				username={s.target}
 				name={s.group ? s.target : display(s.target)}
 				group={s.group}
 				canWrite={s.canWrite}

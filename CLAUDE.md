@@ -20,6 +20,9 @@ identifiants de code en anglais.
 - Photos : « Mes photos » ne se partage jamais. On crée des galeries (`spaces.gallery`), partagées
   par leur auteur avec des personnes ou des groupes, en lecture ou en ajout (`gallery_shares`,
   recopié dans `members`). Les fichiers des photothèques n'ont pas de partage individuel.
+- Quota par personne (facultatif, réglé par l'administrateur) : son dossier, « Mes photos », les galeries
+  qu'elle a créées et leurs corbeilles. Il bloque les envois et copies, jamais un enregistrement
+  OnlyOffice (le travail en cours serait perdu).
 - Un compte se désactive, il ne se supprime pas.
 - L'historique (`activity`) suit les fichiers déplacés ; il ignore les changements faits sur le disque.
 - Pas de synchronisation téléphone ni de client mobile ; site responsive avec upload facile.

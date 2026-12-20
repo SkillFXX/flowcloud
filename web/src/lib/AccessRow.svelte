@@ -1,12 +1,13 @@
 <script>
 	// Une personne ou un groupe qui a accès, avec son droit.
-	import { Users, X } from '@lucide/svelte';
+	import { X } from '@lucide/svelte';
+	import Avatar from './Avatar.svelte';
 
-	let { name, group = false, canWrite, note = '', problem = '', manage = true, onright, onremove } = $props();
+	let { username = '', name, group = false, canWrite, note = '', problem = '', manage = true, onright, onremove } = $props();
 </script>
 
 <li>
-	<span class="avatar">{#if group}<Users size={17} />{:else}{name[0].toUpperCase()}{/if}</span>
+	<Avatar {username} {group} />
 	<span class="who">
 		<span>{name}</span>
 		{#if group || note}<span class="muted small">{[group ? 'Groupe' : '', note].filter(Boolean).join(' · ')}</span>{/if}
@@ -29,17 +30,6 @@
 		align-items: center;
 		gap: 0.8rem;
 		padding: 0.45rem 0;
-	}
-	.avatar {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 2.4rem;
-		height: 2.4rem;
-		border-radius: 999px;
-		background: var(--accent-soft);
-		color: var(--accent);
-		font-weight: 600;
 	}
 	.who {
 		flex: 1;

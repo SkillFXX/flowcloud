@@ -1,0 +1,3 @@
+# Comptes jetables pour les essais locaux uniquement, jamais en production.
+admin-test / test-password-123
+alice-test / test-password-123

@@ -1,0 +1,123 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"flowcloud/internal/office"
+)
+
+func TestOffice(t *testing.T) {
+	const secret = "secret-de-test"
+	// Faux Document Server : sert la version « modifiée ».
+	ds := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("modifié")) }))
+	defer ds.Close()
+	newClient, data := setupTest(t, func(s *Server) {
+		s.Office = office.Config{URL: ds.URL, Secret: secret, PublicURL: "http://flowcloud.invalid"}
+	})
+	alice, anon := newClient(), newClient()
+	const pw = "test-password-123"
+
+	// Le premier compte ne se crée pas à travers un proxy.
+	if code, _ := alice.do("POST", "/api/setup", map[string]any{"username": "pirate", "password": pw},
+		"X-Forwarded-For", "203.0.113.5"); code != 403 {
+		t.Errorf("setup via proxy : %d", code)
+	}
+	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
+
+	file := filepath.Join(data, "files", "alice", "a.docx")
+	os.WriteFile(file, []byte("original"), 0o640)
+	alice.want(201, "POST", "/api/spaces/1/shares", map[string]any{"path": "a.docx"})
+
+	type editorConfig struct {
+		Config struct {
+			Token    string
+			Document struct {
+				Key, URL    string
+				Permissions struct{ Edit bool }
+			}
+		}
+	}
+	open := func() editorConfig {
+		t.Helper()
+		var c editorConfig
+		if err := json.Unmarshal([]byte(alice.want(200, "GET", "/api/spaces/1/editor?path=a.docx", nil)), &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	first := open()
+	key := first.Config.Document.Key
+	if !first.Config.Document.Permissions.Edit || open().Config.Document.Key != key {
+		t.Fatal("deux ouvertures doivent partager la même clé modifiable")
+	}
+	fileURL, _ := url.Parse(first.Config.Document.URL)
+	if out := anon.want(200, "GET", fileURL.RequestURI(), nil); out != "original" {
+		t.Errorf("fichier servi : %q", out)
+	}
+	anon.want(403, "GET", "/api/onlyoffice/file?t="+url.QueryEscape(first.Config.Token), nil)
+
+	cbURL := "/api/onlyoffice/callback?key=" + key
+	send := func(sec string, body map[string]any) int {
+		token, _ := office.Sign(sec, body)
+		code, _ := anon.do("POST", cbURL, map[string]any{"token": token})
+		return code
+	}
+	save := map[string]any{"status": 6, "key": key, "url": ds.URL + "/out"}
+	if code := send("mauvais", save); code != 403 {
+		t.Errorf("mauvaise signature : %d", code)
+	}
+	anon.want(403, "POST", cbURL, save)                                        // non signé
+	anon.want(403, "POST", cbURL, map[string]any{"token": first.Config.Token}) // jeton de l'éditeur rejoué
+	if code := send(secret, map[string]any{"status": 6, "key": key, "url": "http://example.invalid/x"}); code == 200 {
+		t.Error("une autre adresse que le Document Server doit être refusée")
+	}
+	if b, _ := os.ReadFile(file); string(b) != "original" {
+		t.Fatalf("modifié par une requête refusée : %q", b)
+	}
+
+	// Enregistrement intermédiaire puis final ; le partage survit au remplacement du fichier.
+	for _, status := range []int{6, 2} {
+		save["status"] = status
+		if code := send(secret, save); code != 200 {
+			t.Fatalf("callback %d : %d", status, code)
+		}
+	}
+	if b, _ := os.ReadFile(file); string(b) != "modifié" {
+		t.Errorf("contenu enregistré : %q", b)
+	}
+	if out := alice.want(200, "GET", "/api/spaces/1/shares?path=a.docx", nil); !strings.Contains(out, `"state":"active"`) {
+		t.Errorf("partage rompu par l'enregistrement : %s", out)
+	}
+
+	// Renommé pendant l'édition : on enregistre au nouveau nom.
+	key = open().Config.Document.Key
+	cbURL = "/api/onlyoffice/callback?key=" + key
+	alice.want(204, "POST", "/api/spaces/1/move", map[string]any{"from": "a.docx", "to": "b.docx"})
+	os.WriteFile(filepath.Join(data, "files", "alice", "b.docx"), []byte("avant"), 0o640)
+	if code := send(secret, map[string]any{"status": 2, "key": key, "url": ds.URL}); code != 200 {
+		t.Fatalf("callback après renommage : %d", code)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("l'ancien nom ne doit pas réapparaître")
+	}
+
+	// Supprimé pendant l'édition : le travail est récupéré à côté.
+	var c editorConfig
+	json.Unmarshal([]byte(alice.want(200, "GET", "/api/spaces/1/editor?path=b.docx", nil)), &c)
+	key = c.Config.Document.Key
+	cbURL = "/api/onlyoffice/callback?key=" + key
+	alice.want(204, "DELETE", "/api/spaces/1/files?path=b.docx", nil)
+	if code := send(secret, map[string]any{"status": 2, "key": key, "url": ds.URL}); code != 200 {
+		t.Fatalf("callback après suppression : %d", code)
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "files", "alice", "b (récupéré).docx")); string(b) != "modifié" {
+		t.Errorf("travail perdu : %q", b)
+	}
+}

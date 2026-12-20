@@ -1,0 +1,102 @@
+<script>
+	import { api, openFile } from './api.js';
+	let { q, admin, navigate } = $props();
+	let results = $state(null);
+	let status = $state({ pending: 0, failed: 0 });
+	let error = $state('');
+
+	async function load() {
+		const asked = q;
+		try {
+			const [found, st] = await Promise.all([api('GET', `/search?q=${encodeURIComponent(asked)}`), api('GET', '/search/status')]);
+			if (asked !== q) return;
+			results = found;
+			status = st;
+			error = '';
+		} catch (e) {
+			error = e.message;
+		}
+	}
+	$effect(() => {
+		q;
+		results = null;
+		load();
+	});
+
+	// Découpe l'extrait sans jamais l'interpréter comme du HTML.
+	const parts = (snippet) =>
+		snippet.split('\u0001').flatMap((chunk, i) => {
+			if (!i) return [{ text: chunk }];
+			const [hit, rest = ''] = chunk.split('\u0002');
+			return [{ text: hit, hit: true }, { text: rest }];
+		});
+
+	const parent = (p) => p.split('/').slice(0, -1).join('/');
+	const goTo = (r, path) => navigate({ view: r.space.startsWith('p') ? 'shared' : 'files', space: r.space, path });
+
+	function open(r) {
+		if (r.dir) goTo(r, r.path);
+		else openFile(r.space, r.path, r.name);
+	}
+
+	async function rescan() {
+		await api('POST', '/rescan');
+		setTimeout(load, 4000);
+	}
+</script>
+
+<h2>Résultats pour « {q} »</h2>
+{#if status.pending}
+	<p class="muted">{status.pending} fichier(s) encore en cours d’analyse. <button class="link" onclick={load}>Actualiser</button></p>
+{/if}
+{#if status.failed}<p class="muted">{status.failed} fichier(s) n’ont pas pu être lus : ils restent trouvables par leur nom.</p>{/if}
+{#if admin}<p><button onclick={rescan}>Rescanner les fichiers</button></p>{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if results?.length}
+	<ul>
+		{#each results as r (r.space + '/' + r.path)}
+			<li>
+				<button class="link name" onclick={() => open(r)}>{r.dir ? '📁' : '📄'} {r.name}</button>
+				<div class="muted small">
+					{r.where}{parent(r.path) ? ' / ' + parent(r.path) : ''}
+					<!-- Un fichier partagé seul n'a pas de dossier à ouvrir. -->
+					{#if r.path}· <button class="link" onclick={() => goTo(r, parent(r.path))}>Ouvrir le dossier</button>{/if}
+				</div>
+				{#if r.snippet}
+					<p class="small">{#each parts(r.snippet) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{:else if results}
+	<p class="muted">Aucun résultat.</p>
+{/if}
+
+<style>
+	ul {
+		list-style: none;
+		padding: 0;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+	}
+	li {
+		padding: 0.6rem 0.8rem;
+		border-bottom: 1px solid var(--line);
+		overflow-wrap: anywhere;
+	}
+	li:last-child {
+		border-bottom: 0;
+	}
+	.name {
+		font-weight: 600;
+		text-align: left;
+	}
+	.small {
+		font-size: 0.85rem;
+	}
+	p.small {
+		margin: 0.3rem 0 0;
+	}
+</style>

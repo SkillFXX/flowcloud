@@ -1,0 +1,7 @@
+/data/
+/flowcloud
+web/node_modules/
+web/.svelte-kit/
+web/build/*
+!web/build/.gitkeep
+.env

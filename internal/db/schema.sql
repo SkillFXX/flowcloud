@@ -1,0 +1,124 @@
+-- Idempotent : rejoué à chaque démarrage. Passer à de vraies migrations au premier changement
+-- de colonne sur des données réelles.
+CREATE TABLE IF NOT EXISTS users (
+    id            bigserial PRIMARY KEY,
+    username      text NOT NULL UNIQUE,
+    password_hash text NOT NULL,
+    is_admin      boolean NOT NULL DEFAULT false,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash bytea PRIMARY KEY,
+    user_id    bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spaces (
+    id       bigserial PRIMARY KEY,
+    kind     text NOT NULL CHECK (kind IN ('files', 'photos')),
+    name     text NOT NULL,
+    dir      text NOT NULL,
+    owner_id bigint REFERENCES users ON DELETE CASCADE, -- renseigné = espace personnel
+    UNIQUE (kind, dir)
+);
+CREATE TABLE IF NOT EXISTS members (
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    role     text NOT NULL CHECK (role IN ('viewer', 'editor', 'manager')),
+    PRIMARY KEY (space_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS trash (
+    id            bigserial PRIMARY KEY,
+    space_id      bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    original_path text NOT NULL,
+    is_dir        boolean NOT NULL,
+    size          bigint NOT NULL,
+    deleted_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Un partage vise un chemin ET l'inode trouvé à sa création : si un autre fichier prend ce chemin
+-- hors de l'application, le partage se désactive au lieu de l'exposer.
+CREATE TABLE IF NOT EXISTS shares (
+    id            bigserial PRIMARY KEY,
+    space_id      bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path          text NOT NULL,
+    is_dir        boolean NOT NULL,
+    inode         bigint NOT NULL,
+    created_by    bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    target_user   bigint REFERENCES users ON DELETE CASCADE, -- NULL = lien public
+    token         text UNIQUE,
+    password_hash text,
+    expires_at    timestamptz,
+    can_write     boolean NOT NULL DEFAULT false,
+    trash_id      bigint REFERENCES trash ON DELETE CASCADE, -- élément à la corbeille
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK ((target_user IS NULL) <> (token IS NULL)),
+    CHECK (token IS NULL OR NOT can_write)
+);
+
+-- Sessions d'édition OnlyOffice : tous ceux qui ouvrent le même fichier partagent la clé.
+CREATE TABLE IF NOT EXISTS docs (
+    key      text PRIMARY KEY,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    inode    bigint NOT NULL,
+    size     bigint NOT NULL,
+    mtime    bigint NOT NULL
+);
+
+-- Recherche : insensible aux accents, racines françaises.
+CREATE EXTENSION IF NOT EXISTS unaccent;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_ts_config WHERE cfgname = 'fc_fr') THEN
+        CREATE TEXT SEARCH CONFIGURATION fc_fr (COPY = french);
+        ALTER TEXT SEARCH CONFIGURATION fc_fr ALTER MAPPING FOR hword, hword_part, word WITH unaccent, french_stem;
+    END IF;
+END $$;
+
+-- Reflet du disque, reconstruit par le rescan : on peut le vider sans rien perdre.
+-- status : pending (à analyser), done, error, skipped (cherchable par son nom seulement).
+CREATE TABLE IF NOT EXISTS index_files (
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    is_dir   boolean NOT NULL,
+    inode    bigint NOT NULL,
+    size     bigint NOT NULL,
+    mtime    bigint NOT NULL,
+    status   text NOT NULL,
+    content  text NOT NULL DEFAULT '',
+    tsv      tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector('fc_fr', translate(regexp_replace(path, '^.*/', ''), '._-', '   ')), 'A') ||
+        to_tsvector('fc_fr', content)) STORED,
+    PRIMARY KEY (space_id, path)
+);
+CREATE INDEX IF NOT EXISTS index_files_tsv ON index_files USING gin (tsv);
+CREATE INDEX IF NOT EXISTS index_files_pending ON index_files (status) WHERE status = 'pending';
+
+-- Photos et vidéos des photothèques : reflet du disque, reconstruit par le rescan.
+-- status : pending (à lire), transcode (vidéo à convertir), done, error.
+CREATE TABLE IF NOT EXISTS media (
+    id       bigserial PRIMARY KEY,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    inode    bigint NOT NULL,
+    size     bigint NOT NULL,
+    mtime    bigint NOT NULL,
+    video    boolean NOT NULL,
+    status   text NOT NULL DEFAULT 'pending',
+    taken    timestamp NOT NULL, -- heure locale de prise de vue
+    width    int NOT NULL DEFAULT 0,
+    height   int NOT NULL DEFAULT 0,
+    lat      double precision,
+    lon      double precision,
+    duration real NOT NULL DEFAULT 0,
+    camera   text NOT NULL DEFAULT '',
+    UNIQUE (space_id, path)
+);
+CREATE INDEX IF NOT EXISTS media_timeline ON media (space_id, taken DESC, id);
+
+-- Chaque utilisateur a sa photothèque personnelle (y compris les comptes déjà créés).
+WITH new AS (
+    INSERT INTO spaces (kind, name, dir, owner_id)
+    SELECT 'photos', 'Mes photos', u.username, u.id FROM users u
+    WHERE NOT EXISTS (SELECT 1 FROM spaces s WHERE s.owner_id = u.id AND s.kind = 'photos')
+    RETURNING id, owner_id)
+INSERT INTO members SELECT id, owner_id, 'manager' FROM new;

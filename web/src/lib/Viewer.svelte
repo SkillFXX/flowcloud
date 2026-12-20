@@ -1,0 +1,146 @@
+<script>
+	let { item, canWrite, hasPrevious, hasNext, onmove, onclose, onremove } = $props();
+	let info = $state(false);
+	let error = $state('');
+	let touch = null;
+	const open = (node) => node.showModal();
+	const name = $derived(item?.path.split('/').pop() ?? '');
+
+	function key(e) {
+		if (e.target.tagName === 'VIDEO') return;
+		if (e.key === 'ArrowLeft') onmove(-1);
+		if (e.key === 'ArrowRight') onmove(1);
+	}
+
+	function swiped(e) {
+		if (touch === null) return;
+		const dx = e.changedTouches[0].clientX - touch;
+		touch = null;
+		if (Math.abs(dx) > 60) onmove(dx > 0 ? -1 : 1);
+	}
+
+	async function remove() {
+		if (!confirm(`Mettre « ${name} » à la corbeille ?`)) return;
+		try {
+			await onremove(item);
+			error = '';
+		} catch (e) {
+			error = e.message;
+		}
+	}
+</script>
+
+<dialog {@attach open} {onclose} onkeydown={key}>
+	<header>
+		<button onclick={onclose}>✕ Fermer</button>
+		<span>{name}</span>
+		{#if item}
+			<button onclick={() => (info = !info)}>Infos</button>
+			<a class="button" href="/api/media/{item.id}/original?download=1">Télécharger</a>
+			{#if canWrite}<button class="danger" onclick={remove}>Corbeille</button>{/if}
+		{/if}
+	</header>
+	{#if error}<p class="error">{error}</p>{/if}
+	<div class="stage" role="presentation" ontouchstart={(e) => (touch = e.touches.length === 1 ? e.touches[0].clientX : null)} ontouchend={swiped}>
+		{#key item?.id}
+			{#if !item}
+				<p>Chargement…</p>
+			{:else if item.video}
+				<!-- svelte-ignore a11y_media_has_caption -->
+				<video src="/api/media/{item.id}/video?v={item.v}" poster="/api/media/{item.id}/preview?v={item.v}" controls autoplay playsinline></video>
+			{:else}
+				<img src="/api/media/{item.id}/preview?v={item.v}" alt={name} />
+			{/if}
+		{/key}
+		{#if hasPrevious}<button class="nav left" aria-label="Précédente" onclick={() => onmove(-1)}>‹</button>{/if}
+		{#if hasNext}<button class="nav right" aria-label="Suivante" onclick={() => onmove(1)}>›</button>{/if}
+	</div>
+	{#if info && item}
+		<dl>
+			<dt>Date</dt>
+			<!-- L'heure est celle de l'appareil : aucun changement de fuseau. -->
+			<dd>{new Date(item.taken).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })}</dd>
+			<dt>Fichier</dt>
+			<dd>{item.path}</dd>
+			{#if item.width}<dt>Dimensions</dt><dd>{item.width} × {item.height}</dd>{/if}
+			{#if item.camera}<dt>Appareil</dt><dd>{item.camera}</dd>{/if}
+			{#if item.lat != null}<dt>Position</dt><dd>{item.lat.toFixed(5)}, {item.lon.toFixed(5)}</dd>{/if}
+		</dl>
+	{/if}
+</dialog>
+
+<style>
+	dialog {
+		display: flex;
+		flex-direction: column;
+		width: 100vw;
+		height: 100dvh;
+		max-width: 100vw;
+		max-height: 100dvh;
+		margin: 0;
+		padding: 0.6rem;
+		border: 0;
+		background: #0b0d11;
+		color: #e6e9f0;
+		color-scheme: dark;
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	header span {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	button,
+	.button {
+		background: #1a1f29;
+		border-color: #2a3140;
+		color: #e6e9f0;
+	}
+	button.danger {
+		color: #ff7b7b;
+	}
+	.stage {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+		place-items: center;
+	}
+	img,
+	video {
+		max-width: 100%;
+		max-height: 100%;
+		min-height: 0;
+		object-fit: contain;
+	}
+	.nav {
+		position: absolute;
+		top: 45%;
+		font-size: 1.6rem;
+		opacity: 0.75;
+	}
+	.left {
+		left: 0;
+	}
+	.right {
+		right: 0;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.2rem 1rem;
+		margin: 0.6rem 0 0;
+		overflow-wrap: anywhere;
+	}
+	dd {
+		margin: 0;
+	}
+</style>

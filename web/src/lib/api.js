@@ -1,0 +1,97 @@
+const headers = { 'X-FlowCloud': '1' };
+
+async function check(res) {
+	if (res.ok) return res;
+	const body = await res.json().catch(() => ({}));
+	const err = new Error(body.error || `erreur ${res.status}`);
+	err.status = res.status;
+	throw err;
+}
+
+export async function api(method, url, body) {
+	const res = await check(
+		await fetch('/api' + url, {
+			method,
+			headers,
+			body: body === undefined ? undefined : JSON.stringify(body)
+		})
+	);
+	return res.headers.get('Content-Type')?.startsWith('application/json') ? res.json() : null;
+}
+
+export const join = (dir, name) => (dir ? `${dir}/${name}` : name);
+
+export const contentUrl = (space, path, download = false) =>
+	`/api/spaces/${space}/content?path=${encodeURIComponent(path)}${download ? '&download=1' : ''}`;
+
+export function formatSize(n) {
+	const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
+	let i = 0;
+	while (n >= 1024 && i < units.length - 1) {
+		n /= 1024;
+		i++;
+	}
+	return `${n.toLocaleString('fr-FR', { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`;
+}
+
+export const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { dateStyle: 'medium' });
+
+const CHUNK = 8 * 1024 * 1024;
+const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+// Envoi par morceaux (protocole tus) : après une coupure, on reprend où on en était.
+export async function upload(space, directory, file, onProgress) {
+	const created = await check(
+		await fetch(`/api/spaces/${space}/uploads`, {
+			method: 'POST',
+			headers: {
+				...headers,
+				'Upload-Length': String(file.size),
+				'Upload-Metadata': `filename ${b64(file.name)},directory ${b64(directory)}`
+			}
+		})
+	);
+	const url = created.headers.get('Location');
+	let offset = 0;
+	let failures = 0;
+	while (offset < file.size) {
+		try {
+			const res = await check(
+				await fetch(url, {
+					method: 'PATCH',
+					headers: {
+						...headers,
+						'Upload-Offset': String(offset),
+						'Content-Type': 'application/offset+octet-stream'
+					},
+					body: file.slice(offset, offset + CHUNK)
+				})
+			);
+			offset = Number(res.headers.get('Upload-Offset'));
+			failures = 0;
+			onProgress(offset);
+		} catch (e) {
+			const permanent = e.status && e.status < 500 && e.status !== 409 && e.status !== 423;
+			if (permanent || ++failures > 6) throw e;
+			await new Promise((r) => setTimeout(r, 1000 * 2 ** (failures - 1)));
+			try {
+				const head = await check(await fetch(url, { method: 'HEAD' }));
+				offset = Number(head.headers.get('Upload-Offset'));
+			} catch {
+				// toujours hors ligne : on réessaie au tour suivant
+			}
+		}
+	}
+}
+
+// Renseigné au chargement : OnlyOffice est-il configuré sur ce serveur ?
+export const features = { office: false };
+
+const officeFiles = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i;
+
+export const fileUrl = (space, path, name = path) =>
+	features.office && officeFiles.test(name)
+		? `/edit?space=${space}&path=${encodeURIComponent(path)}`
+		: contentUrl(space, path);
+
+export const openFile = (space, path, name) => window.open(fileUrl(space, path, name), '_blank');

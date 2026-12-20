@@ -1,0 +1,5 @@
+# Outils dont FlowCloud a besoin ; le binaire Go est construit sur la machine et monté.
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates tzdata ffmpeg libimage-exiftool-perl libvips-tools libheif-plugin-libde265 \
+    && rm -rf /var/lib/apt/lists/*

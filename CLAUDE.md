@@ -1,0 +1,58 @@
+# FlowCloud
+
+Cloud personnel auto-hébergé (famille et amis). Échanges, interface et documentation en français ;
+identifiants de code en anglais.
+
+## Façon de travailler
+- Avant une décision structurante ou risquée pour la suite, s'arrêter et demander.
+- Pas de commit sans demande.
+
+## Décisions
+- Stack : Go (un seul binaire), SvelteKit en SPA statique, PostgreSQL. Pas de Rust.
+- Les fichiers restent en clair sur le disque, qui fait foi. La base ne contient que comptes,
+  droits, corbeille (plus tard : index de recherche, albums).
+- Un « espace » = un dossier racine + des membres. Deux types : `files` et `photos`,
+  bien séparés dans l'interface. Le mot « espace » n'apparaît pas côté Photos.
+- Pas de synchronisation téléphone ni de client mobile ; site responsive avec upload facile.
+- Métadonnées photo écrites dans les fichiers (sidecar .xmp pour RAW et certaines vidéos).
+- OnlyOffice pour l'édition collaborative.
+- Partages : avec une personne (lecture ou modification) ou par lien public (lecture seule,
+  mot de passe et expiration facultatifs). Visibles et gérables sur chaque fichier et dossier,
+  héritage compris. Un destinataire ne peut pas repartager.
+- Un partage vise chemin + inode : toute opération qui déplace ou remplace un fichier dans
+  l'application doit mettre à jour `shares` (sinon le partage se rompt).
+
+## OnlyOffice et exposition
+- Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
+- Édition : docx, xlsx, pptx. Les autres formats bureautiques sont en lecture seule.
+- Le premier compte ne se crée que depuis le serveur (localhost).
+
+## Recherche
+- Texte et OCR par Apache Tika 4 (conteneur `tika`, langues dans `tika-config.json` : les en-têtes
+  HTTP de langue sont ignorés). Recherche plein texte dans PostgreSQL (config `fc_fr`).
+- `internal/index` reflète le disque (rescan après chaque modification et toutes les 10 min).
+  Tout résultat est revérifié sur le disque avant d'être renvoyé.
+
+## Photothèque
+- Outils (ExifTool, libvips, FFmpeg) dans l'image `flowcloud-tools` (`Dockerfile.dev`) : `make run`
+  et `make test` passent par elle.
+- Fichiers déposés à la main ou via le site (`AAAA/MM` selon la date de prise de vue), dans
+  `data/photos/<nom>/`. Miniatures et vidéos converties dans `data/.flowcloud/cache/`.
+- Pas de reprise des albums Immich pour le moment.
+- Restent à faire : albums, carte, modification des métadonnées, partage depuis la photothèque.
+
+## Feuille de route
+1. Comptes, espaces, explorateur, upload, corbeille
+2. Partages et OnlyOffice
+3. Recherche dans le contenu (OCR)
+4. Photothèque : chronologie (virtualisée dès le départ, saut à une date), albums, carte, vidéos
+5. Plus tard : reconnaissance faciale
+
+## Commandes
+- `make db` : PostgreSQL de développement (port 5433)
+- `make run` : construit l'interface et lance le serveur (conteneur d'outils) sur http://localhost:8090
+- `make test` : tests Go (vide la base `flowcloud_test`)
+
+## Disque (`FLOWCLOUD_DATA`, défaut `./data`)
+- `files/<nom>/`, `photos/<nom>/` : contenu des espaces
+- `.flowcloud/{uploads,trash}/` : interne (même système de fichiers, pour des renommages atomiques)

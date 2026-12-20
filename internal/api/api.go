@@ -1,0 +1,259 @@
+// Package api expose l'API HTTP et sert l'interface.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"flowcloud/internal/office"
+	"flowcloud/internal/storage"
+)
+
+type Server struct {
+	DB     *pgxpool.Pool
+	Store  *storage.Store
+	Web    fs.FS
+	Secure bool // cookie toujours réservé au HTTPS
+	Office office.Config
+	// Changed est appelé après toute requête qui a pu modifier le disque.
+	Changed func()
+
+	logins  limiter
+	uploads sync.Map // identifiant d'upload -> *sync.Mutex
+	// tree garde cohérents le disque et les chemins des partages pendant un déplacement.
+	tree      sync.Mutex
+	secretKey sync.Once
+	secret    []byte // signe les accès aux liens protégés ; renouvelé à chaque démarrage
+}
+
+type user struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+	Admin    bool   `json:"admin"`
+}
+
+type handler func(w http.ResponseWriter, r *http.Request, u user) error
+
+type httpError struct {
+	code int
+	msg  string
+}
+
+func (e httpError) Error() string { return e.msg }
+
+func fail(code int, msg string) error { return httpError{code, msg} }
+
+var (
+	errForbidden = fail(http.StatusForbidden, "accès refusé")
+	errBadInput  = fail(http.StatusBadRequest, "requête invalide")
+)
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	public := func(pattern string, h func(http.ResponseWriter, *http.Request) error) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { reply(w, h(w, r)) })
+	}
+	auth := func(pattern string, h handler) {
+		public(pattern, func(w http.ResponseWriter, r *http.Request) error {
+			u, err := s.currentUser(r)
+			if err != nil {
+				return err
+			}
+			return h(w, r, u)
+		})
+	}
+	admin := func(pattern string, h handler) {
+		auth(pattern, func(w http.ResponseWriter, r *http.Request, u user) error {
+			if !u.Admin {
+				return errForbidden
+			}
+			return h(w, r, u)
+		})
+	}
+
+	public("GET /api/status", s.status)
+	public("POST /api/setup", s.setup)
+	public("POST /api/login", s.login)
+	public("POST /api/logout", s.logout)
+
+	auth("GET /api/spaces", s.listSpaces)
+	admin("POST /api/spaces", s.createSpace)
+	auth("GET /api/spaces/{space}/members", s.listMembers)
+	auth("PUT /api/spaces/{space}/members", s.setMember)
+	admin("GET /api/users", s.listUsers)
+	admin("POST /api/users", s.createUser)
+
+	auth("GET /api/spaces/{space}/files", s.listFiles)
+	auth("GET /api/spaces/{space}/content", s.content)
+	auth("POST /api/spaces/{space}/folders", s.makeFolder)
+	auth("POST /api/spaces/{space}/move", s.move)
+	auth("DELETE /api/spaces/{space}/files", s.remove)
+	auth("GET /api/spaces/{space}/trash", s.listTrash)
+	auth("POST /api/spaces/{space}/trash/{id}/restore", s.restore)
+	auth("DELETE /api/spaces/{space}/trash/{id}", s.purge)
+
+	auth("POST /api/spaces/{space}/uploads", s.createUpload)
+	auth("HEAD /api/uploads/{id}", s.uploadOffset)
+	auth("PATCH /api/uploads/{id}", s.uploadChunk)
+
+	auth("GET /api/usernames", s.usernames)
+	auth("GET /api/spaces/{space}/shares", s.itemShares)
+	auth("POST /api/spaces/{space}/shares", s.createShare)
+	auth("GET /api/shares", s.myShares)
+	auth("GET /api/shared-with-me", s.sharedWithMe)
+	auth("PUT /api/shares/{id}", s.updateShare)
+	auth("DELETE /api/shares/{id}", s.deleteShare)
+	auth("POST /api/shares/{id}/reactivate", s.reactivateShare)
+
+	public("GET /api/public/{token}", s.publicInfo)
+	public("POST /api/public/{token}/unlock", s.publicUnlock)
+	public("GET /api/public/{token}/files", s.publicFiles)
+	public("GET /api/public/{token}/content", s.publicContent)
+
+	auth("GET /api/spaces/{space}/editor", s.editor)
+	auth("POST /api/spaces/{space}/documents", s.createDocument)
+	public("GET /api/onlyoffice/file", s.officeFile)
+	public("POST /api/onlyoffice/callback", s.officeCallback)
+
+	auth("GET /api/search", s.search)
+	auth("GET /api/search/status", s.searchStatus)
+	admin("POST /api/rescan", s.rescan)
+
+	auth("GET /api/spaces/{space}/timeline", s.timeline)
+	auth("GET /api/spaces/{space}/media", s.monthPhotos)
+	auth("GET /api/media/{id}/{variant}", s.mediaFile)
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, fail(http.StatusNotFound, "introuvable"))
+	})
+	mux.Handle("/", s.spa())
+	return protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			s.changed()
+		}
+	}))
+}
+
+// protect bloque les requêtes venues d'un autre site : toute modification doit porter un
+// en-tête qu'un formulaire ou une page tierce ne peut pas ajouter.
+func protect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-FlowCloud") == "" &&
+			r.URL.Path != "/api/onlyoffice/callback" {
+			reply(w, errForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Derrière un reverse proxy (adresse locale ou privée), l'adresse du visiteur est la dernière
+// ajoutée à X-Forwarded-For.
+func clientIP(r *http.Request) string {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if a := net.ParseIP(ip); a != nil && (a.IsLoopback() || a.IsPrivate()) {
+		if f := r.Header.Get("X-Forwarded-For"); f != "" {
+			parts := strings.Split(f, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
+	return ip
+}
+
+// direct : requête faite depuis le serveur lui-même, sans passer par un proxy.
+func direct(r *http.Request) bool {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	a := net.ParseIP(ip)
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+	}
+	return a != nil && a.IsLoopback() && r.Header.Get("X-Forwarded-For") == "" &&
+		(host == "localhost" || net.ParseIP(host).IsLoopback())
+}
+
+func (s *Server) secure(r *http.Request) bool {
+	return s.Secure || r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func (s *Server) changed() {
+	if s.Changed != nil {
+		s.Changed()
+	}
+}
+
+// spa sert les fichiers de l'interface, et index.html pour les routes côté client.
+func (s *Server) spa() http.Handler {
+	files := http.FileServerFS(s.Web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := fs.Stat(s.Web, strings.TrimPrefix(r.URL.Path, "/")); err != nil {
+			r.URL.Path = "/"
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func reply(w http.ResponseWriter, err error) {
+	if err == nil {
+		return
+	}
+	code, msg := http.StatusInternalServerError, "erreur interne"
+	var he httpError
+	var pg *pgconn.PgError
+	switch {
+	case errors.As(err, &he):
+		code, msg = he.code, he.msg
+	case errors.Is(err, storage.ErrBadPath):
+		code, msg = http.StatusBadRequest, err.Error()
+	case errors.Is(err, storage.ErrExists):
+		code, msg = http.StatusConflict, err.Error()
+	case errors.Is(err, storage.ErrNotFound), errors.Is(err, pgx.ErrNoRows):
+		code, msg = http.StatusNotFound, storage.ErrNotFound.Error()
+	case errors.As(err, &pg) && pg.Code == "23505":
+		code, msg = http.StatusConflict, storage.ErrExists.Error()
+	default:
+		log.Print(err)
+	}
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	return json.NewEncoder(w).Encode(v)
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v) != nil {
+		return errBadInput
+	}
+	return nil
+}
+
+func pathID(r *http.Request, name string) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil {
+		return 0, errBadInput
+	}
+	return id, nil
+}
+
+func (s *Server) tx(ctx context.Context, f func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.DB, f)
+}

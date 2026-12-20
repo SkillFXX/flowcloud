@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Partage, nom et suppression d'une galerie, réservés à son auteur.
 	import { api } from './api.js';
 	import { directory, display, loadPeople } from './people.svelte.js';
@@ -44,7 +45,7 @@
 	}
 
 	function remove() {
-		if (!confirm(`Supprimer la galerie « ${gallery.name} » ?`)) return;
+		if (!confirm(t('gallery.confirm_delete', { name: gallery.name }))) return;
 		run(async () => {
 			await api('DELETE', `/galleries/${gallery.id}`);
 			onclose();
@@ -53,7 +54,7 @@
 	}
 </script>
 
-<Modal title={`Galerie « ${gallery.name} »`} {onclose}>
+<Modal title={t('gallery.title', { name: gallery.name })} {onclose}>
 	<div class="body">
 		<PeoplePicker
 			people={directory.people.filter((p) => p.username !== me)}
@@ -62,7 +63,7 @@
 			onpick={(found) => set({ ...found, canWrite: false })}
 		/>
 
-		<h3>Personnes et groupes avec accès</h3>
+		<h3>{t('share.people_groups')}</h3>
 		<ul>
 			{#each shares as s (s.group + s.target)}
 				<AccessRow
@@ -74,18 +75,18 @@
 					onremove={() => set({ ...target(s), remove: true })}
 				/>
 			{:else}
-				<li class="muted">Personne : vous êtes seul à la voir.</li>
+				<li class="muted">{t('gallery.only_you')}</li>
 			{/each}
 		</ul>
 
-		<h3>Nom</h3>
+		<h3>{t('common.name')}</h3>
 		<form onsubmit={rename}>
-			<input type="text" aria-label="Nom de la galerie" required maxlength="100" bind:value={name} />
-			<button>Renommer</button>
+			<input type="text" aria-label={t('gallery.name_label')} required maxlength="100" bind:value={name} />
+			<button>{t('common.rename')}</button>
 		</form>
 
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<p><button class="danger" onclick={remove}>Supprimer la galerie</button></p>
+		<p><button class="danger" onclick={remove}>{t('gallery.delete')}</button></p>
 	</div>
 </Modal>
 

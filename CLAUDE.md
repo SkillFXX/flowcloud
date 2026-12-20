@@ -69,6 +69,14 @@ identifiants de code en anglais.
 - `internal/index` reflète le disque (rescan après chaque modification et toutes les 10 min).
   Tout résultat est revérifié sur le disque avant d'être renvoyé.
 
+## Traductions
+- Fichiers plats `web/src/locales/<code>.json` (clé → texte), `fr.json` fait référence ; chargés par
+  `i18n.svelte.js` (`t('cle', {variables})`, pluriels `cle.one`/`cle.other`). Une clé manquante s'affiche en
+  français. La langue est un choix du compte (`users.language`, code court). Changer de langue reconstruit
+  l'interface (`{#key}` dans `+layout.svelte`). Jamais de phrase en dur dans l'interface.
+- `python3 dev/locales.py` (`make locales`) vérifie ; `CONTRIBUTING.md` explique comment contribuer.
+- Les messages d'erreur du serveur (Go) restent en français pour le moment.
+
 ## Photothèque
 - File d'attente dans PostgreSQL (colonnes `status`), pas de Redis. Tous les réglages de traitement,
   OCR compris, sont à chaud dans la table `settings` (administration → Maintenance), pas dans `.env`.

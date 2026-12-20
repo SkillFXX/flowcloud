@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { EllipsisVertical, Pencil, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X } from '@lucide/svelte';
 	import { api, formatSize } from './api.js';
 	import { display, loadPeople } from './people.svelte.js';
@@ -41,12 +42,12 @@
 
 	function userMenu(event, user) {
 		const box = event.currentTarget.getBoundingClientRect();
-		const items = [{ label: 'Gérer le compte', icon: Pencil, run: () => (edited = user) }];
+		const items = [{ label: t('admin.manage_account'), icon: Pencil, run: () => (edited = user) }];
 		if (user.username !== me) {
 			items.push(
 				user.admin
-					? { label: 'Retirer les droits d’administration', icon: ShieldOff, run: () => update(user, { admin: false }, 'Droits retirés.') }
-					: { label: 'Rendre administrateur', icon: ShieldCheck, run: () => update(user, { admin: true }, 'Droits accordés.') }
+					? { label: t('admin.remove_admin'), icon: ShieldOff, run: () => update(user, { admin: false }, t('admin.rights_removed')) }
+					: { label: t('admin.make_admin'), icon: ShieldCheck, run: () => update(user, { admin: true }, t('admin.rights_granted')) }
 			);
 		}
 		menu = { x: box.left, y: box.bottom, items };
@@ -56,52 +57,52 @@
 		event.preventDefault();
 		if (dialog.type === 'user') {
 			const { name, email, password, admin } = dialog;
-			return run(() => api('POST', '/users', { name, email: email.trim(), password, admin }), 'Compte créé.');
+			return run(() => api('POST', '/users', { name, email: email.trim(), password, admin }), t('admin.account_created'));
 		}
-		if (dialog.type === 'rename') return run(() => api('PUT', `/groups/${dialog.id}`, { name: dialog.name }), 'Groupe renommé.');
-		run(async () => (groupId = (await api('POST', '/groups', { name: dialog.name })).id), 'Groupe créé. Ajoutez-y des membres.');
+		if (dialog.type === 'rename') return run(() => api('PUT', `/groups/${dialog.id}`, { name: dialog.name }), t('admin.group_renamed'));
+		run(async () => (groupId = (await api('POST', '/groups', { name: dialog.name })).id), t('admin.group_created'));
 	}
 
 	const setMember = (username, remove = false) => run(() => api('PUT', `/groups/${group.id}/members`, { username, remove }));
 
 	function removeGroup() {
-		if (confirm(`Supprimer le groupe « ${group.name} » ? Les dossiers et galeries partagés avec lui ne le seront plus.`))
-			run(() => api('DELETE', `/groups/${group.id}`), 'Groupe supprimé.');
+		if (confirm(t('admin.confirm_delete_group', { name: group.name })))
+			run(() => api('DELETE', `/groups/${group.id}`), t('admin.group_deleted'));
 	}
 </script>
 
-<nav aria-label="Rubriques">
-	<button class={{ active: tab === 'users' }} onclick={() => (tab = 'users')}>Utilisateurs</button>
-	<button class={{ active: tab === 'groups' }} onclick={() => (tab = 'groups')}>Groupes</button>
-	<button class={{ active: tab === 'system' }} onclick={() => (tab = 'system')}>Maintenance</button>
+<nav aria-label={t('admin.sections')}>
+	<button class={{ active: tab === 'users' }} onclick={() => (tab = 'users')}>{t('admin.users')}</button>
+	<button class={{ active: tab === 'groups' }} onclick={() => (tab = 'groups')}>{t('settings.groups')}</button>
+	<button class={{ active: tab === 'system' }} onclick={() => (tab = 'system')}>{t('admin.maintenance')}</button>
 </nav>
 {#if message.text}<p class={{ error: message.error }} role="status">{message.text}</p>{/if}
 
 {#if tab === 'users'}
-	<p><button class="primary" onclick={() => (dialog = { type: 'user', name: '', email: '', password: '', admin: false })}><UserPlus size={18} />Nouveau compte</button></p>
+	<p><button class="primary" onclick={() => (dialog = { type: 'user', name: '', email: '', password: '', admin: false })}><UserPlus size={18} />{t('admin.new_account')}</button></p>
 	<ul class="rows">
 		{#each users as user (user.id)}
 			<li class={{ off: user.disabled }}>
 				<Avatar username={user.username} size={2.2} />
 				<span class="grow">
-					<strong>{user.name || user.username}{user.username === me ? ' (vous)' : ''}</strong>
-					<span class="muted small">{user.email || `Sans adresse : se connecte avec « ${user.username} »`}</span>
+					<strong>{user.name || user.username}{user.username === me ? ' ' + t('admin.you') : ''}</strong>
+					<span class="muted small">{user.email || t('admin.no_email', { name: user.username })}</span>
 				</span>
-				{#if user.admin}<span class="badge">Administrateur</span>{/if}
-				{#if user.disabled}<span class="badge">Désactivé</span>{/if}
+				{#if user.admin}<span class="badge">{t('admin.administrator')}</span>{/if}
+				{#if user.disabled}<span class="badge">{t('admin.disabled')}</span>{/if}
 				<span class="muted small">{groups.filter((g) => g.members.includes(user.username)).map((g) => g.name).join(', ')}</span>
 				<span class="muted small">{formatSize(user.used)}{user.quota ? ` / ${formatSize(user.quota)}` : ''}</span>
-				<button class="icon" aria-label="Actions sur {user.name || user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
+				<button class="icon" aria-label={t('files.actions_on', { name: user.name || user.username })} onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
 			</li>
 		{/each}
 	</ul>
 {:else if tab === 'groups'}
-	<p class="muted">Un groupe est une liste de personnes. Chacun peut partager avec lui autant de dossiers et de galeries qu’il veut.</p>
+	<p class="muted">{t('admin.groups_help')}</p>
 	<div class="chips">
 		{#each groups as g (g.id)}
 			<button class={{ active: group?.id === g.id }} onclick={() => (groupId = g.id)}><Users size={17} />{g.name}</button>
 		{/each}
-		<button class="primary" onclick={() => (dialog = { type: 'group', name: '' })}><Plus size={18} />Nouveau groupe</button>
+		<button class="primary" onclick={() => (dialog = { type: 'group', name: '' })}><Plus size={18} />{t('admin.new_group')}</button>
 	</div>
 
 	{#if group}
@@ -109,40 +110,40 @@
 			<header>
 				<h3>{group.name}</h3>
 				<div class="actions">
-					<button onclick={() => (dialog = { type: 'rename', id: group.id, name: group.name })}><Pencil size={17} />Renommer</button>
-					<button class="danger" onclick={removeGroup}><Trash2 size={17} />Supprimer</button>
+					<button onclick={() => (dialog = { type: 'rename', id: group.id, name: group.name })}><Pencil size={17} />{t('common.rename')}</button>
+					<button class="danger" onclick={removeGroup}><Trash2 size={17} />{t('common.delete')}</button>
 				</div>
 			</header>
 
-			<h4>Membres</h4>
+			<h4>{t('admin.members')}</h4>
 			<ul class="rows">
 				{#each group.members as name (name)}
 					<li>
 						<Avatar username={name} size={2.2} />
 						<span class="grow">{display(name)}</span>
-						<button class="icon" aria-label="Retirer {display(name)}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
+						<button class="icon" aria-label={t('admin.remove_named', { name: display(name) })} title={t('admin.remove_from_group')} onclick={() => setMember(name, true)}><X size={18} /></button>
 					</li>
 				{:else}
-					<li class="muted">Aucun membre pour le moment.</li>
+					<li class="muted">{t('admin.no_members')}</li>
 				{/each}
 			</ul>
 			<select
-				aria-label="Ajouter un membre"
+				aria-label={t('admin.add_member')}
 				onchange={(e) => {
 					if (e.currentTarget.value) setMember(e.currentTarget.value);
 					e.currentTarget.value = '';
 				}}
 			>
-				<option value="">+ Ajouter un membre…</option>
+				<option value="">{t('admin.add_member_option')}</option>
 				{#each users.filter((u) => !group.members.includes(u.username)) as u}<option value={u.username}>{display(u.username)}</option>{/each}
 			</select>
 		</section>
 	{:else}
-		<p class="muted">Aucun groupe pour le moment.</p>
+		<p class="muted">{t('admin.no_groups')}</p>
 	{/if}
 {:else}
-	<p class="muted">Les fichiers déposés directement sur le disque sont détectés toutes les 10 minutes. Ce bouton le fait tout de suite.</p>
-	<button onclick={() => run(() => api('POST', '/rescan'), 'Rescan lancé.')}><RefreshCw size={17} />Rescanner les fichiers du disque</button>
+	<p class="muted">{t('admin.rescan_help')}</p>
+	<button onclick={() => run(() => api('POST', '/rescan'), t('admin.rescan_started'))}><RefreshCw size={17} />{t('admin.rescan')}</button>
 	<Processing />
 {/if}
 
@@ -162,21 +163,21 @@
 
 {#if dialog}
 	<Modal
-		title={dialog.type === 'user' ? 'Nouveau compte' : dialog.type === 'rename' ? 'Renommer le groupe' : 'Nouveau groupe'}
+		title={dialog.type === 'user' ? t('admin.new_account') : dialog.type === 'rename' ? t('admin.rename_group') : t('admin.new_group')}
 		onclose={() => (dialog = null)}
 	>
 		<form onsubmit={submit}>
 			{#if dialog.type === 'group' || dialog.type === 'rename'}
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" placeholder="Nom du groupe (Famille, Asso…)" aria-label="Nom du groupe" required autofocus bind:value={dialog.name} />
+				<input type="text" placeholder={t('admin.group_placeholder')} aria-label={t('admin.group_name')} required autofocus bind:value={dialog.name} />
 			{:else}
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" placeholder="Nom" aria-label="Nom" autocomplete="off" maxlength="80" required autofocus bind:value={dialog.name} />
-				<input type="email" placeholder="Adresse e-mail" aria-label="Adresse e-mail" autocomplete="off" required bind:value={dialog.email} />
-				<input type="password" placeholder="Mot de passe (10 caractères min.)" aria-label="Mot de passe" autocomplete="new-password" minlength="10" required bind:value={dialog.password} />
-				<label><input type="checkbox" bind:checked={dialog.admin} /> Administrateur</label>
+				<input type="text" placeholder={t('common.name')} aria-label={t('common.name')} autocomplete="off" maxlength="80" required autofocus bind:value={dialog.name} />
+				<input type="email" placeholder={t('common.email')} aria-label={t('common.email')} autocomplete="off" required bind:value={dialog.email} />
+				<input type="password" placeholder={t('admin.password_placeholder')} aria-label={t('common.password')} autocomplete="new-password" minlength="10" required bind:value={dialog.password} />
+				<label><input type="checkbox" bind:checked={dialog.admin} /> {t('admin.administrator')}</label>
 			{/if}
-			<button class="primary">Valider</button>
+			<button class="primary">{t('common.confirm')}</button>
 			{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 		</form>
 	</Modal>

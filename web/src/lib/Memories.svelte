@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Cadres « il y a N ans » : les photos prises ce jour-là les années précédentes.
 	let { items, today, onopen } = $props();
 
@@ -17,7 +18,7 @@
 	{#each groups as [years, photos] (years)}
 		<button onclick={() => onopen(photos)}>
 			<img src="/api/media/{photos[0].id}/thumb?v={photos[0].v}" alt="" />
-			<span>Il y a {years} an{years > 1 ? 's' : ''}<small>{photos.length} élément{photos.length > 1 ? 's' : ''}</small></span>
+			<span>{t('memories.years_ago', { count: years })}<small>{t('memories.items', { count: photos.length })}</small></span>
 		</button>
 	{/each}
 </div>

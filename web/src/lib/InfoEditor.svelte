@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { api } from './api.js';
 	import Modal from './Modal.svelte';
 
@@ -24,7 +25,7 @@
 			body.position = true;
 			if (position.trim()) {
 				const m = position.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
-				if (!m) return (error = 'Position attendue : « 43.6045, 1.4440 »');
+				if (!m) return (error = t('info.position_expected'));
 				body.lat = Number(m[1]);
 				body.lon = Number(m[2]);
 			}
@@ -42,14 +43,14 @@
 	}
 </script>
 
-<Modal title="Modifier les informations" {onclose}>
+<Modal title={t('info.title')} {onclose}>
 	<form onsubmit={save}>
-		<label>Date et heure <input type="datetime-local" required bind:value={taken} /></label>
-		<label>Position (latitude, longitude) <input type="text" placeholder="43.6045, 1.4440" bind:value={position} /></label>
-		<label>Description <textarea rows="3" maxlength="2000" bind:value={description}></textarea></label>
-		<p class="muted">Les changements sont écrits dans le fichier lui-même.</p>
+		<label>{t('info.date_time')} <input type="datetime-local" required bind:value={taken} /></label>
+		<label>{t('info.position')} <input type="text" placeholder="43.6045, 1.4440" bind:value={position} /></label>
+		<label>{t('viewer.description')} <textarea rows="3" maxlength="2000" bind:value={description}></textarea></label>
+		<p class="muted">{t('info.written')}</p>
 		{#if error}<p class="error">{error}</p>{/if}
-		<button class="primary" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+		<button class="primary" disabled={saving}>{saving ? t('editor.saving') : t('editor.save')}</button>
 	</form>
 </Modal>
 

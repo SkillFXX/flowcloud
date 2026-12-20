@@ -1,4 +1,5 @@
 import { goto } from '$app/navigation';
+import { i18n, t } from './i18n.svelte.js';
 
 const headers = { 'X-FlowCloud': '1' };
 
@@ -8,7 +9,7 @@ async function check(res) {
 	// Session expirée ou fermée ailleurs : recharger ramène à la page de connexion.
 	const path = new URL(res.url).pathname;
 	if (res.status === 401 && path !== '/api/login' && !path.startsWith('/api/public/')) location.reload();
-	const err = new Error(body.error || `erreur ${res.status}`);
+	const err = new Error(body.error || t('error.http', { status: res.status }));
 	err.status = res.status;
 	throw err;
 }
@@ -30,16 +31,16 @@ export const contentUrl = (space, path, download = false) =>
 	`/api/spaces/${space}/content?path=${encodeURIComponent(path)}${download ? '&download=1' : ''}`;
 
 export function formatSize(n) {
-	const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
+	const units = t('format.units').split(',');
 	let i = 0;
 	while (n >= 1024 && i < units.length - 1) {
 		n /= 1024;
 		i++;
 	}
-	return `${n.toLocaleString('fr-FR', { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`;
+	return `${n.toLocaleString(i18n.locale, { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`;
 }
 
-export const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { dateStyle: 'medium' });
+export const formatDate = (d) => new Date(d).toLocaleDateString(i18n.locale, { dateStyle: 'medium' });
 
 const CHUNK = 8 * 1024 * 1024;
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));

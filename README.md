@@ -142,6 +142,11 @@ docker compose logs --tail 100 app
 - La recherche ne trouve pas un document : OnlyOffice n'enregistre que quelques secondes après sa
   fermeture ; un fichier déposé à la main sur le disque est détecté en moins de 10 minutes.
 
+## Langues
+
+L'interface est en français et en anglais (partiel). Ajouter ou corriger une langue se fait dans un simple
+fichier JSON, sans programmer : voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Développement
 
 `make db`, `make run` (http://localhost:8090) et `make test` utilisent `compose.dev.yaml`.

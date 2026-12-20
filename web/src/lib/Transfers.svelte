@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { X } from '@lucide/svelte';
 	import { transfers } from './transfers.svelte.js';
 
@@ -10,18 +11,18 @@
 <svelte:window onbeforeunload={(e) => !finished && e.preventDefault()} />
 
 {#if list.length}
-	<aside class="card" aria-label="Envois">
+	<aside class="card" aria-label={t('transfers.uploads')}>
 		<header>
-			<strong>{list.every((t) => t.task) ? 'Opérations' : list.some((t) => t.task) ? 'Transferts' : 'Envois'} {list.filter((t) => t.done).length}/{list.length}</strong>
-			{#if duplicates}<span class="muted">{duplicates} déjà présente{duplicates > 1 ? 's' : ''}</span>{/if}
-			{#if finished}<button class="icon" aria-label="Fermer" onclick={() => (transfers.list = [])}><X size={18} /></button>{/if}
+			<strong>{list.every((t) => t.task) ? t('transfers.operations') : list.some((t) => t.task) ? t('transfers.transfers') : t('transfers.uploads')} {list.filter((t) => t.done).length}/{list.length}</strong>
+			{#if duplicates}<span class="muted">{t('transfers.duplicates', { count: duplicates })}</span>{/if}
+			{#if finished}<button class="icon" aria-label={t('common.close')} onclick={() => (transfers.list = [])}><X size={18} /></button>{/if}
 		</header>
-		{#each list as t}
+		{#each list as item}
 			<div>
-				<span class="ellipsis">{t.name}</span>
-				{#if t.error}<span class="error">{t.error}</span>
-				{:else if t.duplicate}<span class="muted">Déjà présente</span>
-				{:else}<progress max={t.size || 1} value={t.task ? (t.done ? 1 : undefined) : t.done ? t.size || 1 : t.sent}></progress>{/if}
+				<span class="ellipsis">{item.name}</span>
+				{#if item.error}<span class="error">{item.error}</span>
+				{:else if item.duplicate}<span class="muted">{t('transfers.already_there')}</span>
+				{:else}<progress max={item.size || 1} value={item.task ? (item.done ? 1 : undefined) : item.done ? item.size || 1 : item.sent}></progress>{/if}
 			</div>
 		{/each}
 	</aside>

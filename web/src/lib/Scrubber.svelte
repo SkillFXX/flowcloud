@@ -1,4 +1,5 @@
 <script>
+	import { t, i18n } from './i18n.svelte.js';
 	// Frise des années à droite de la chronologie : cliquer ou glisser pour s'y rendre.
 	// marks : { month: 'AAAA-MM', top } dans l'ordre d'affichage ; position : défilement actuel.
 	let { marks, full, view, position, onjump } = $props();
@@ -10,7 +11,7 @@
 	const at = (y) => (height ? (y / height) * range : 0);
 	const y = (top) => Math.min(height, (top / range) * height);
 	const monthAt = (top) => (marks.findLast((m) => m.top <= top + 1) ?? marks[0])?.month;
-	const label = (month) => new Date(`${month}-15`).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+	const label = (month) => new Date(`${month}-15`).toLocaleDateString(i18n.locale, { month: 'short', year: 'numeric' });
 
 	// Une année n'est écrite que si la précédente est assez haut.
 	const years = $derived.by(() => {
@@ -62,7 +63,7 @@
 	class={{ scrubber: true, empty: !marks.length }}
 	role="slider"
 	tabindex="0"
-	aria-label="Aller à une date"
+	aria-label={t('photos.go_to_date')}
 	aria-orientation="vertical"
 	aria-valuemin="0"
 	aria-valuemax="100"

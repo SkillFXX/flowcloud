@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Éditeur de texte et de code : coloration selon l'extension, enregistrement par Ctrl+S.
 	import { onMount, untrack } from 'svelte';
 	import { Save } from '@lucide/svelte';
@@ -97,12 +98,12 @@
 
 <div class="editor">
 	<div class="bar">
-		<span class="muted">{language || 'Texte brut'}</span>
-		{#if readOnly}<span class="muted">Lecture seule</span>{/if}
+		<span class="muted">{language || t('editor.plain')}</span>
+		{#if readOnly}<span class="muted">{t('editor.read_only')}</span>{/if}
 		{#if error}<span class="error" role="alert">{error}</span>{/if}
 		{#if !readOnly}
 			<button class="primary" disabled={!dirty || saving} onclick={save}>
-				<Save size={17} />{saving ? 'Enregistrement…' : dirty ? 'Enregistrer' : 'Enregistré'}
+				<Save size={17} />{saving ? t('editor.saving') : dirty ? t('editor.save') : t('editor.saved')}
 			</button>
 		{/if}
 	</div>

@@ -1,4 +1,5 @@
 <script>
+	import { t } from '#lib/i18n.svelte.js';
 	// Un fichier ouvert dans l'application : éditeur OnlyOffice ou aperçu, avec retour en haut à gauche.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -49,7 +50,7 @@
 	// Retour à la vue d'où l'on vient ; à défaut (lien direct), à l'accueil.
 	let came = false;
 	const back = () => {
-		if (dirty && !confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
+		if (dirty && !confirm(t('editor.unsaved'))) return;
 		if (came) history.back();
 		else goto('/');
 	};
@@ -60,7 +61,7 @@
 			const el = document.createElement('script');
 			el.src = src;
 			el.onload = ok;
-			el.onerror = () => (el.remove(), ko(new Error('OnlyOffice est injoignable.')));
+			el.onerror = () => (el.remove(), ko(new Error(t('editor.office_unreachable'))));
 			document.head.append(el);
 		});
 
@@ -95,10 +96,10 @@
 
 <div class="page">
 	<header>
-		<button class="icon" aria-label="Retour" title="Retour" onclick={back}><ArrowLeft size={22} /></button>
+		<button class="icon" aria-label={t('common.back')} title={t('common.back')} onclick={back}><ArrowLeft size={22} /></button>
 		<FileIcon {name} />
 		<strong>{name}</strong>
-		<a class="button icon" aria-label="Télécharger" title="Télécharger" href={contentUrl(space, path, true)}><Download size={20} /></a>
+		<a class="button icon" aria-label={t('common.download')} title={t('common.download')} href={contentUrl(space, path, true)}><Download size={20} /></a>
 	</header>
 	<div class="body">
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -112,7 +113,7 @@
 		{:else if kind === 'audio'}
 			<audio src={contentUrl(space, path)} controls autoplay></audio>
 		{:else if kind === 'probe'}
-			<p class="muted">Chargement…</p>
+			<p class="muted">{t('common.loading')}</p>
 		{:else if kind === 'text'}
 			<TextEditor {space} {path} {name} {readOnly} {text} onchange={(d) => (dirty = d)} />
 		{:else if kind === 'frame'}
@@ -120,8 +121,8 @@
 		{:else}
 			<div class="none">
 				<FileIcon {name} size={56} />
-				<p class="muted">{kind === 'big' ? 'Ce fichier est trop gros pour être affiché.' : 'Pas d’aperçu pour ce type de fichier.'}</p>
-				<a class="button primary" href={contentUrl(space, path, true)}>Télécharger</a>
+				<p class="muted">{kind === 'big' ? t('editor.too_big') : t('editor.no_preview')}</p>
+				<a class="button primary" href={contentUrl(space, path, true)}>{t('common.download')}</a>
 			</div>
 		{/if}
 	</div>

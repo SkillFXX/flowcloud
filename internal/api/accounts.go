@@ -100,11 +100,11 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := map[string]any{"configured": configured, "user": nil, "office": s.Office.Enabled()}
 	if u, err := s.currentUser(r); err == nil {
-		var theme string
-		if err := s.DB.QueryRow(r.Context(), `SELECT theme FROM users WHERE id = $1`, u.ID).Scan(&theme); err != nil {
+		var theme, language string
+		if err := s.DB.QueryRow(r.Context(), `SELECT theme, language FROM users WHERE id = $1`, u.ID).Scan(&theme, &language); err != nil {
 			return err
 		}
-		out["user"] = map[string]any{"id": u.ID, "username": u.Username, "admin": u.Admin, "theme": theme}
+		out["user"] = map[string]any{"id": u.ID, "username": u.Username, "admin": u.Admin, "theme": theme, "language": language}
 	}
 	return writeJSON(w, http.StatusOK, out)
 }

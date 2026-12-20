@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Barre de recherche d'une personne ou d'un groupe.
 	import { Search } from '@lucide/svelte';
 	import Avatar from './Avatar.svelte';
@@ -15,7 +16,7 @@
 		return [
 			// L'identifiant n'est montré que pour départager deux personnes du même nom.
 			...people.map((p) => ({ key: `u:${p.username}`, username: p.username, name: p.name, detail: people.some((o) => o !== p && o.name === p.name) ? p.username : '' })),
-			...groups.map((g) => ({ key: `g:${g}`, name: g, detail: 'Groupe', group: true }))
+			...groups.map((g) => ({ key: `g:${g}`, name: g, detail: t('share.group'), group: true }))
 		].filter((m) => !exclude.includes(m.key) && (plain(m.name).includes(wanted) || plain(m.detail).includes(wanted))).slice(0, 8);
 	});
 
@@ -49,8 +50,8 @@
 			role="combobox"
 			aria-expanded={open}
 			aria-controls="people-results"
-			aria-label="Rechercher une personne ou un groupe"
-			placeholder="Rechercher une personne ou un groupe…"
+			aria-label={t('people.label')}
+			placeholder={t('people.placeholder')}
 			autocomplete="off"
 			bind:value={text}
 			onfocus={() => (open = true)}
@@ -72,7 +73,7 @@
 					</button>
 				</li>
 			{:else}
-				<li class="muted none">Aucun résultat</li>
+				<li class="muted none">{t('search.none_short')}</li>
 			{/each}
 		</ul>
 	{/if}

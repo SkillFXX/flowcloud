@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
@@ -37,9 +38,9 @@
 
 	const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true });
 	const sorts = {
-		name: ['Nom', byName],
-		date: ['Date de modification', (a, b) => new Date(b.modified) - new Date(a.modified) || byName(a, b)],
-		size: ['Taille', (a, b) => b.size - a.size || byName(a, b)]
+		name: [t('common.name'), byName],
+		date: [t('files.sort_date'), (a, b) => new Date(b.modified) - new Date(a.modified) || byName(a, b)],
+		size: [t('files.sort_size'), (a, b) => b.size - a.size || byName(a, b)]
 	};
 	const sorted = $derived([...entries].sort(sorts[sort]?.[1] ?? byName));
 	const folders = $derived(sorted.filter((e) => e.dir));
@@ -82,14 +83,14 @@
 	const newItems = () =>
 		sections(
 			[
-				{ label: 'Envoyer des fichiers', icon: Upload, run: () => filePicker.click() },
-				{ label: 'Envoyer un dossier', icon: FolderUp, run: () => dirPicker.click() }
+				{ label: t('files.upload_files'), icon: Upload, run: () => filePicker.click() },
+				{ label: t('files.upload_folder'), icon: FolderUp, run: () => dirPicker.click() }
 			],
-			[{ label: 'Nouveau dossier', icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) }],
+			[{ label: t('files.new_folder'), icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) }],
 			[
-				{ label: 'Document texte', icon: FileText, run: () => newDocument('docx') },
-				{ label: 'Tableur', icon: FileSpreadsheet, run: () => newDocument('xlsx') },
-				{ label: 'Présentation', icon: Presentation, run: () => newDocument('pptx') }
+				{ label: t('files.new_text'), icon: FileText, run: () => newDocument('docx') },
+				{ label: t('files.new_sheet'), icon: FileSpreadsheet, run: () => newDocument('xlsx') },
+				{ label: t('files.new_slides'), icon: Presentation, run: () => newDocument('pptx') }
 			]
 		);
 	const newDocument = (ext) => (dialog = { type: 'document', name: '', ext });
@@ -117,16 +118,16 @@
 					count: names.length,
 					clear: () => (selected = []),
 					actions: [
-						one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(one) },
-						{ label: 'Télécharger', icon: Download, href: downloadUrl(names) },
+						one && { label: t('common.open'), icon: ExternalLink, run: () => open(one) },
+						{ label: t('common.download'), icon: Download, href: downloadUrl(names) },
 						one && canWrite && isZip(one) && extractItem(one),
-						one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry: one }) },
-						one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: one.name, name: one.name }) },
-						{ label: 'Copier (Ctrl+C)', icon: Copy, run: () => copy(names) },
-						canWrite && { label: 'Couper (Ctrl+X)', icon: Scissors, run: () => copy(names, true) },
-						canWrite && { label: 'Déplacer', icon: FolderInput, run: () => startMove(names) },
-						one && { label: 'Détails', icon: Info, run: () => (details = one.name) },
-						canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }
+						one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry: one }) },
+						one && canWrite && { label: t('common.rename'), icon: Pencil, run: () => (dialog = { type: 'rename', from: one.name, name: one.name }) },
+						{ label: t('files.copy_key'), icon: Copy, run: () => copy(names) },
+						canWrite && { label: t('files.cut_key'), icon: Scissors, run: () => copy(names, true) },
+						canWrite && { label: t('files.move'), icon: FolderInput, run: () => startMove(names) },
+						one && { label: t('files.details'), icon: Info, run: () => (details = one.name) },
+						canWrite && { label: t('files.trash'), icon: Trash2, danger: true, run: () => remove(names) }
 					].filter(Boolean)
 				}
 			: null;
@@ -159,14 +160,14 @@
 		const [id, target, dir] = [space.id, join(path, name), path];
 		selected = [];
 		try {
-			await runTask(`Extraction de ${name}`, () => api('POST', `/spaces/${id}/extract`, { path: target }));
+			await runTask(t('files.extracting', { name }), () => api('POST', `/spaces/${id}/extract`, { path: target }));
 		} catch {
 			// l'erreur est affichée dans la liste
 		}
 		if (id === space.id && dir === path) await refresh();
 	}
 	const extractItem = (entry) => ({
-		label: 'Extraire',
+		label: t('files.extract'),
 		icon: PackageOpen,
 		run: () => extract(entry.name)
 	});
@@ -182,7 +183,7 @@
 		if (!canWrite || !clipboard.names.length) return;
 		const { space: from, dir: source, names, cut } = clipboard;
 		if (cut && from !== String(space.id)) {
-			error = 'Couper-coller ne fonctionne qu’à l’intérieur d’un même espace : utilisez « Copier ».';
+			error = t('files.cut_paste_same_space');
 			return;
 		}
 		const [id, here] = [space.id, path];
@@ -201,7 +202,7 @@
 		} else {
 			await Promise.all(
 				names.map((n) =>
-					runTask(`Copie de ${n}`, () => api('POST', `/spaces/${id}/copy`, { space: from, from: join(source, n), to: dir })).catch(() => {})
+					runTask(t('files.copying', { name: n }), () => api('POST', `/spaces/${id}/copy`, { space: from, from: join(source, n), to: dir })).catch(() => {})
 				)
 			);
 		}
@@ -213,7 +214,7 @@
 	}
 	const pasteItem = (dir) =>
 		canWrite && clipboard.names.length && {
-			label: dir === path ? 'Coller' : 'Coller dans ce dossier',
+			label: dir === path ? t('files.paste') : t('files.paste_here'),
 			icon: ClipboardPaste,
 			run: () => paste(dir)
 		};
@@ -315,28 +316,28 @@
 		showMenu(
 			event,
 			sections(
-				[one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(entry) }, one && canWrite && isZip(entry) && extractItem(entry)],
+				[one && { label: t('common.open'), icon: ExternalLink, run: () => open(entry) }, one && canWrite && isZip(entry) && extractItem(entry)],
 				[
 					{
-						label: entry.dir || !one ? 'Télécharger en ZIP' : 'Télécharger',
+						label: entry.dir || !one ? t('files.download_zip') : t('common.download'),
 						icon: Download,
 						href: downloadUrl(names)
 					},
-					one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
+					one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry }) },
 					one && entry.dir && pinItem(join(path, entry.name))
 				],
 				[
-					one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
-					{ label: 'Copier', icon: Copy, run: () => copy(names) },
-					canWrite && { label: 'Couper', icon: Scissors, run: () => copy(names, true) },
+					one && canWrite && { label: t('common.rename'), icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
+					{ label: t('files.copy'), icon: Copy, run: () => copy(names) },
+					canWrite && { label: t('files.cut'), icon: Scissors, run: () => copy(names, true) },
 					one && entry.dir && pasteItem(join(path, entry.name)),
-					canWrite && { label: 'Déplacer vers…', icon: FolderInput, run: () => startMove(names) }
+					canWrite && { label: t('files.move_to'), icon: FolderInput, run: () => startMove(names) }
 				],
 				[
-					{ label: selected.includes(entry.name) ? 'Désélectionner' : 'Sélectionner', icon: Check, run: () => toggle(entry.name) },
-					one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) }
+					{ label: selected.includes(entry.name) ? t('files.deselect') : t('files.select'), icon: Check, run: () => toggle(entry.name) },
+					one && { label: t('files.see_details'), icon: Info, run: () => (details = entry.name) }
 				],
-				[canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }]
+				[canWrite && { label: t('files.trash'), icon: Trash2, danger: true, run: () => remove(names) }]
 			)
 		);
 	}
@@ -344,7 +345,7 @@
 	function pinItem(target) {
 		const pinned = !!findPin(space.id, target);
 		return {
-			label: pinned ? 'Retirer des épinglés' : 'Épingler à gauche',
+			label: pinned ? t('files.unpin') : t('files.pin'),
 			icon: pinned ? PinOff : Pin,
 			run: () => togglePin(space.id, target).catch((e) => (error = e.message))
 		};
@@ -353,7 +354,7 @@
 	function submitName(event) {
 		event.preventDefault();
 		const name = dialog.name.trim();
-		if (!name || name.includes('/')) return (dialog.error = 'Nom invalide');
+		if (!name || name.includes('/')) return (dialog.error = t('files.invalid_name'));
 		if (dialog.type === 'folder') {
 			run(() => api('POST', `/spaces/${space.id}/folders`, { path: join(path, name) }));
 		} else {
@@ -365,7 +366,7 @@
 	async function createDocument(event) {
 		event.preventDefault();
 		const name = dialog.name.trim();
-		if (!name || name.includes('/')) return (dialog.error = 'Nom invalide');
+		if (!name || name.includes('/')) return (dialog.error = t('files.invalid_name'));
 		const [spaceId, dir, ext] = [space.id, path, dialog.ext];
 		let created;
 		await run(async () => (created = await api('POST', `/spaces/${spaceId}/documents`, { path: join(dir, `${name}.${ext}`) })));
@@ -496,18 +497,18 @@
 				class={{ tick: true, on: selected.includes(entry.name) }}
 				role="checkbox"
 				aria-checked={selected.includes(entry.name)}
-				aria-label="Sélectionner {entry.name}"
+				aria-label={t('files.select_name', { name: entry.name })}
 				onclick={() => toggle(entry.name)}
 			>
 				{#if selected.includes(entry.name)}<Check size={16} />{:else}<FileIcon name={entry.name} dir={entry.dir} />{/if}
 			</button>
 			<button class="name" title={entry.name} onclick={(e) => clicked(e, entry)}>{entry.name}</button>
 			{#if entry.shared}
-				<button class="icon small" title="Voir les partages" aria-label="Partages de {entry.name}" onclick={() => (dialog = { type: 'share', entry })}><Share2 size={16} /></button>
+				<button class="icon small" title={t('files.see_shares')} aria-label={t('files.shares_of', { name: entry.name })} onclick={() => (dialog = { type: 'share', entry })}><Share2 size={16} /></button>
 			{/if}
 			<span class="meta size">{entry.dir ? '' : formatSize(entry.size)}</span>
 			<span class="meta date">{formatDate(entry.modified)}</span>
-			<button class="icon small" aria-label="Actions sur {entry.name}" onclick={(e) => entryMenu(e, entry)}><EllipsisVertical size={18} /></button>
+			<button class="icon small" aria-label={t('files.actions_on', { name: entry.name })} onclick={(e) => entryMenu(e, entry)}><EllipsisVertical size={18} /></button>
 		</div>
 		{#if view === 'grid' && !entry.dir}
 			<button class="preview" tabindex="-1" aria-hidden="true" onclick={(e) => clicked(e, entry)}>
@@ -524,7 +525,7 @@
 
 <div class="explorer">
 	<div class="bar">
-		<nav class="card crumbs" aria-label="Fil d'Ariane">
+		<nav class="card crumbs" aria-label={t('files.breadcrumb')}>
 			<button
 				class={{ crumb: true, over: over === '' }}
 				onclick={() => navigate({ path: '' })}
@@ -545,14 +546,14 @@
 			{/each}
 		</nav>
 		<div class="card tools">
-			<button class="icon" title="Actualiser" aria-label="Actualiser" onclick={refresh}><RefreshCw size={18} /></button>
+			<button class="icon" title={t('files.refresh')} aria-label={t('files.refresh')} onclick={refresh}><RefreshCw size={18} /></button>
 		</div>
 		<div class="card tools">
 			<button
 				class="link"
 				onclick={() => localStorage.setItem('view', (view = view === 'grid' ? 'list' : 'grid'))}
 			>
-				{#if view === 'grid'}<List size={18} />Liste{:else}<LayoutGrid size={18} />Grille{/if}
+				{#if view === 'grid'}<List size={18} />{t('files.view_list')}{:else}<LayoutGrid size={18} />{t('files.view_grid')}{/if}
 			</button>
 			<button
 				class="link"
@@ -565,7 +566,7 @@
 							active: sort === key,
 							run: () => localStorage.setItem('sort', (sort = key))
 						}))
-					)}><ArrowDownUp size={18} />Trier</button
+					)}><ArrowDownUp size={18} />{t('files.sort')}</button
 			>
 		</div>
 	</div>
@@ -575,7 +576,7 @@
 	<div class="main">
 	<section
 		class={{ content: true, dragging, list: view === 'list' }}
-		aria-label="Contenu du dossier"
+		aria-label={t('files.content')}
 		bind:this={content}
 		onpointerdown={zoneStart}
 		ondragover={(e) => hasFiles(e) && (e.preventDefault(), (dragging = true))}
@@ -584,13 +585,13 @@
 		oncontextmenu={(e) => canWrite && showMenu(e, sections(newItems(), [pasteItem(path)]))}
 	>
 		{#if folders.length}
-			<h3>Dossiers</h3>
+			<h3>{t('files.folders')}</h3>
 			<ul>
 				{#each folders as entry (entry.name)}{@render card(entry)}{/each}
 			</ul>
 		{/if}
 		{#if files.length}
-			<h3>Fichiers</h3>
+			<h3>{t('files.files')}</h3>
 			<ul>
 				{#each files as entry (entry.name)}{@render card(entry)}{/each}
 			</ul>
@@ -598,7 +599,7 @@
 		{#if !entries.length && !loading && !error}
 			<div class="empty muted">
 				<FolderPlus size={44} />
-				<p>Ce dossier est vide.{canWrite ? ' Déposez des fichiers ici ou utilisez « Nouveau ».' : ''}</p>
+				<p>{t('files.empty')}{canWrite ? ' ' + t('files.empty_hint') : ''}</p>
 			</div>
 		{/if}
 	</section>
@@ -621,39 +622,39 @@
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 {#if dialog?.type === 'folder' || dialog?.type === 'rename'}
-	<Modal title={dialog.type === 'folder' ? 'Nouveau dossier' : 'Renommer'} onclose={() => (dialog = null)}>
+	<Modal title={dialog.type === 'folder' ? t('files.new_folder') : t('common.rename')} onclose={() => (dialog = null)}>
 		<form onsubmit={submitName}>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input type="text" aria-label="Nom" required autofocus bind:value={dialog.name} />
-			<button class="primary">Valider</button>
+			<input type="text" aria-label={t('common.name')} required autofocus bind:value={dialog.name} />
+			<button class="primary">{t('common.confirm')}</button>
 		</form>
 		{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 	</Modal>
 {:else if dialog?.type === 'document'}
-	<Modal title="Nouveau document" onclose={() => (dialog = null)}>
+	<Modal title={t('files.new_document')} onclose={() => (dialog = null)}>
 		<form onsubmit={createDocument}>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input type="text" aria-label="Nom" placeholder="Nom" required autofocus bind:value={dialog.name} />
-			<select aria-label="Type" bind:value={dialog.ext}>
-				<option value="docx">Texte (.docx)</option>
-				<option value="xlsx">Tableur (.xlsx)</option>
-				<option value="pptx">Présentation (.pptx)</option>
+			<input type="text" aria-label={t('common.name')} placeholder={t('common.name')} required autofocus bind:value={dialog.name} />
+			<select aria-label={t('common.type')} bind:value={dialog.ext}>
+				<option value="docx">{t('files.type_docx')}</option>
+				<option value="xlsx">{t('files.type_xlsx')}</option>
+				<option value="pptx">{t('files.type_pptx')}</option>
 			</select>
-			<button class="primary">Créer</button>
+			<button class="primary">{t('common.create')}</button>
 		</form>
 		{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 	</Modal>
 {:else if dialog?.type === 'share'}
-	<Modal title={`Partages de « ${dialog.entry.name} »`} onclose={() => (dialog = null)}>
+	<Modal title={t('files.shares_title', { name: dialog.entry.name })} onclose={() => (dialog = null)}>
 		<SharePanel {space} {me} path={join(path, dialog.entry.name)} onchange={refresh} />
 	</Modal>
 {:else if dialog?.type === 'move'}
-	<Modal title="Déplacer vers…" onclose={() => (dialog = null)}>
+	<Modal title={t('files.move_to')} onclose={() => (dialog = null)}>
 		<div class="stack">
 			<p class="muted">{space.name}{dialog.dir ? ' / ' + dialog.dir : ''}</p>
-			{#if dialog.dir}<button onclick={() => browse(dialog.dir.split('/').slice(0, -1).join('/'))}>↑ Dossier parent</button>{/if}
+			{#if dialog.dir}<button onclick={() => browse(dialog.dir.split('/').slice(0, -1).join('/'))}>{t('files.parent_folder')}</button>{/if}
 			{#each dialog.folders as f}<button onclick={() => browse(join(dialog.dir, f.name))}><FileIcon name={f.name} dir />{f.name}</button>{/each}
-			<button class="primary" disabled={dialog.dir === path} onclick={() => moveTo(dialog.names, dialog.dir)}>Déplacer ici</button>
+			<button class="primary" disabled={dialog.dir === path} onclick={() => moveTo(dialog.names, dialog.dir)}>{t('files.move_here')}</button>
 			{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 		</div>
 	</Modal>

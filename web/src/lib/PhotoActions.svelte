@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Fenêtre « ajouter à un album » ou « copier/déplacer vers une autre photothèque ».
 	import { api } from './api.js';
 	import Modal from './Modal.svelte';
@@ -38,28 +39,28 @@
 	const send = (target) =>
 		run(async () => {
 			for (const [i, id] of ids.entries()) {
-				progress = `${i + 1} sur ${ids.length}…`;
+				progress = t('photos.progress', { n: i + 1, total: ids.length });
 				await api('POST', `/media/${id}/transfer`, { space: target, move });
 			}
 		});
 </script>
 
-<Modal title={type === 'album' ? 'Ajouter à un album' : 'Vers une autre galerie'} {onclose}>
+<Modal title={type === 'album' ? t('photos.add_to_album') : t('photos.to_gallery')} {onclose}>
 	<div class="stack">
 		{#if type === 'album'}
 			{#each albums as a}<button onclick={() => add(a.id)}>{a.name}</button>{/each}
 			<form onsubmit={create}>
-				<input type="text" placeholder="Nouvel album" aria-label="Nom du nouvel album" required bind:value={name} />
-				<button class="primary">Créer et ajouter</button>
+				<input type="text" placeholder={t('album.new')} aria-label={t('album.new_name')} required bind:value={name} />
+				<button class="primary">{t('album.create_add')}</button>
 			</form>
 		{:else}
 			{#if space.role !== 'viewer'}
-				<label><input type="checkbox" bind:checked={move} /> Déplacer (retirer de « {space.name} »)</label>
+				<label><input type="checkbox" bind:checked={move} /> {t('photos.move_check', { name: space.name })}</label>
 			{/if}
-			{#each targets as t}
-				<button onclick={() => send(t.id)} disabled={!!progress && !error}>{move ? 'Déplacer' : 'Copier'} vers « {t.name} »</button>
+			{#each targets as target}
+				<button onclick={() => send(target.id)} disabled={!!progress && !error}>{move ? t('photos.move_to', { name: target.name }) : t('photos.copy_to', { name: target.name })}</button>
 			{:else}
-				<p class="muted">Aucune galerie où ajouter. Créez-en une avec « Nouvelle galerie » dans la barre de gauche.</p>
+				<p class="muted">{t('photos.no_gallery')}</p>
 			{/each}
 			{#if progress && !error}<p class="muted">{progress}</p>{/if}
 		{/if}

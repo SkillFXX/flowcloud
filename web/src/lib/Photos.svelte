@@ -1,4 +1,5 @@
 <script>
+	import { t, i18n } from './i18n.svelte.js';
 	import { untrack } from 'svelte';
 	import { api } from './api.js';
 	import { sendFiles } from './transfers.svelte.js';
@@ -101,14 +102,14 @@
 
 	const dayName = (d) => {
 		const date = new Date(`${d}T12:00`);
-		const s = date.toLocaleDateString('fr-FR', {
+		const s = date.toLocaleDateString(i18n.locale, {
 			weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() !== today.getFullYear() && { year: 'numeric' })
 		});
 		return s[0].toUpperCase() + s.slice(1);
 	};
 
 	const monthName = (m) => {
-		const s = new Date(`${m}-15`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+		const s = new Date(`${m}-15`).toLocaleDateString(i18n.locale, { month: 'long', year: 'numeric' });
 		return s[0].toUpperCase() + s.slice(1);
 	};
 
@@ -135,17 +136,17 @@
 	async function refresh() {
 		const id = space.id;
 		try {
-			const t = await api('GET', `/spaces/${id}/timeline?${filter}`);
+			const tl = await api('GET', `/spaces/${id}/timeline?${filter}`);
 			if (id !== space.id) return;
 			// On ne recharge les listes que si quelque chose a bougé.
-			const changed_ = JSON.stringify(t.days) !== JSON.stringify(days) || pending;
+			const changed_ = JSON.stringify(tl.days) !== JSON.stringify(days) || pending;
 			if (changed_) version++;
-			days = t.days;
+			days = tl.days;
 			if (!album && (changed_ || !loaded)) {
 				memories = await api('GET', `/spaces/${id}/memories?date=${todayKey}`);
 				if (id !== space.id) return;
 			}
-			pending = t.pending;
+			pending = tl.pending;
 			loaded = true;
 			error = '';
 		} catch (e) {
@@ -238,7 +239,7 @@
 
 	// La corbeille travaille par chemin : on le retrouve dans les mois chargés.
 	function trashSelected() {
-		if (!confirm(`Mettre ${selected.size} élément(s) à la corbeille ?`)) return;
+		if (!confirm(t('photos.confirm_trash', { count: selected.size }))) return;
 		forSelected(async (ids) => {
 			const all = Object.values(items).flat();
 			for (const id of ids) {
@@ -317,25 +318,25 @@
 <div class={{ photos: true, selecting }}>
 	<header>
 		<h2>{album ? album.name : space.name}</h2>
-		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{#if selecting}<X size={17} />Annuler{:else}<CheckSquare size={17} />Sélectionner{/if}</button>
+		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{#if selecting}<X size={17} />{t('common.cancel')}{:else}<CheckSquare size={17} />{t('files.select')}{/if}</button>
 		{#if canWrite && !album}
-			<label class="button primary"><ImagePlus size={18} />Ajouter des photos<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
+			<label class="button primary"><ImagePlus size={18} />{t('photos.add')}<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
 		{/if}
 	</header>
 	{#if selecting}
 		<div class="selection">
-			<strong>{selected.size} sélectionné(s)</strong>
-			<span class="muted hint">Maj+clic : toute une plage</span>
+			<strong>{t('selection.count', { count: selected.size })}</strong>
+			<span class="muted hint">{t('photos.shift_hint')}</span>
 			{#if selected.size}
-				{#if canWrite}<button onclick={() => (actions = 'album')}>Ajouter à un album</button>{/if}
-				<button onclick={() => (actions = 'transfer')}>Copier ou déplacer…</button>
-				{#if canWrite && album}<button onclick={removeFromAlbum}>Retirer de l’album</button>{/if}
-				{#if canWrite}<button class="danger" onclick={trashSelected}>Corbeille</button>{/if}
+				{#if canWrite}<button onclick={() => (actions = 'album')}>{t('photos.add_to_album')}</button>{/if}
+				<button onclick={() => (actions = 'transfer')}>{t('photos.copy_or_move')}</button>
+				{#if canWrite && album}<button onclick={removeFromAlbum}>{t('photos.remove_from_album')}</button>{/if}
+				{#if canWrite}<button class="danger" onclick={trashSelected}>{t('common.trash')}</button>{/if}
 			{/if}
 		</div>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	{#if loaded && !total}<p class="muted">Aucune photo pour le moment.</p>{/if}
+	{#if loaded && !total}<p class="muted">{t('photos.none')}</p>{/if}
 
 	<div class="timeline">
 		<div
@@ -356,7 +357,7 @@
 				{#each visibleMonths as m (m.month)}
 					{const on = $derived(allSelected(items[m.month] ?? []))}
 					<h3 style:top="{m.top}px">
-						<button class={{ group: true, on }} aria-pressed={on} title="Sélectionner tout le mois" onclick={() => toggleGroup(m.month, () => items[m.month] ?? [])}>
+						<button class={{ group: true, on }} aria-pressed={on} title={t('photos.select_month')} onclick={() => toggleGroup(m.month, () => items[m.month] ?? [])}>
 							<span class="tick"><Check size={13} /></span>{monthName(m.month)}
 						</button>
 					</h3>
@@ -364,7 +365,7 @@
 				{#each visible as s (s.day)}
 					{const on = $derived(allSelected(dayItems(s)))}
 					<h4 style:top="{s.top}px" style:left="{s.col * (cell + GAP)}px" style:max-width="{Math.min(s.count, cols) * (cell + GAP)}px">
-						<button class={{ group: true, on }} aria-pressed={on} title="Sélectionner la journée" onclick={() => toggleGroup(s.month, () => dayItems(s))}>
+						<button class={{ group: true, on }} aria-pressed={on} title={t('photos.select_day')} onclick={() => toggleGroup(s.month, () => dayItems(s))}>
 							<span class="tick"><Check size={11} /></span><span class="text">{dayName(s.day)}</span>
 						</button>
 					</h4>
@@ -376,7 +377,7 @@
 							style:left="{(s.col + (i % cols)) * (cell + GAP)}px"
 							style:width="{cell}px"
 							style:height="{cell}px"
-							aria-label={item?.path ?? 'Chargement'}
+							aria-label={item?.path ?? t('common.loading_short')}
 							aria-pressed={selecting ? selected.has(item?.id) : undefined}
 							onclick={(e) => clicked(e, item, s.first + i)}
 						>

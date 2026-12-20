@@ -1,4 +1,5 @@
 <script>
+	import { t, i18n } from './i18n.svelte.js';
 	import { ArrowLeft, ChevronLeft, ChevronRight, Download, FolderPlus, Info, Pencil, Send, Trash2 } from '@lucide/svelte';
 	import InfoEditor from './InfoEditor.svelte';
 	import PhotoActions from './PhotoActions.svelte';
@@ -26,7 +27,7 @@
 	}
 
 	async function remove() {
-		if (!confirm(`Mettre « ${name} » à la corbeille ?`)) return;
+		if (!confirm(t('viewer.confirm_trash', { name }))) return;
 		try {
 			await onremove(item);
 			error = '';
@@ -38,24 +39,24 @@
 
 <dialog {@attach open} {onclose} onkeydown={key}>
 	<header>
-		<button class="icon" aria-label="Retour" title="Retour" onclick={onclose}><ArrowLeft size={22} /></button>
+		<button class="icon" aria-label={t('common.back')} title={t('common.back')} onclick={onclose}><ArrowLeft size={22} /></button>
 		<span>{name}</span>
 		{#if item}
-			<button onclick={() => (info = !info)}><Info size={17} />Infos</button>
-			{#if canWrite && item.writable && !item.pending}<button onclick={() => (dialog = 'edit')}><Pencil size={17} />Modifier</button>{/if}
-			{#if canWrite}<button onclick={() => (dialog = 'album')}><FolderPlus size={17} />Album</button>{/if}
-			<button onclick={() => (dialog = 'transfer')}><Send size={17} />Vers…</button>
-			<a class="button" href="/api/media/{item.id}/original?download=1"><Download size={17} />Télécharger</a>
-			{#if canWrite}<button class="danger" onclick={remove}><Trash2 size={17} />Corbeille</button>{/if}
+			<button onclick={() => (info = !info)}><Info size={17} />{t('viewer.info')}</button>
+			{#if canWrite && item.writable && !item.pending}<button onclick={() => (dialog = 'edit')}><Pencil size={17} />{t('common.edit')}</button>{/if}
+			{#if canWrite}<button onclick={() => (dialog = 'album')}><FolderPlus size={17} />{t('viewer.album')}</button>{/if}
+			<button onclick={() => (dialog = 'transfer')}><Send size={17} />{t('viewer.to')}</button>
+			<a class="button" href="/api/media/{item.id}/original?download=1"><Download size={17} />{t('common.download')}</a>
+			{#if canWrite}<button class="danger" onclick={remove}><Trash2 size={17} />{t('common.trash')}</button>{/if}
 		{/if}
 	</header>
 	{#if error}<p class="error">{error}</p>{/if}
 	<div class="stage" role="presentation" ontouchstart={(e) => (touch = e.touches.length === 1 ? e.touches[0].clientX : null)} ontouchend={swiped}>
 		{#key item?.id}
 			{#if !item}
-				<p>Chargement…</p>
+				<p>{t('common.loading')}</p>
 			{:else if item.pending && !item.video}
-				<p>En cours de traitement…</p>
+				<p>{t('viewer.processing')}</p>
 			{:else if item.video}
 				<!-- svelte-ignore a11y_media_has_caption -->
 				<video src="/api/media/{item.id}/video?v={item.v}" poster="/api/media/{item.id}/preview?v={item.v}" controls autoplay playsinline></video>
@@ -63,20 +64,20 @@
 				<img src="/api/media/{item.id}/preview?v={item.v}" alt={name} />
 			{/if}
 		{/key}
-		{#if hasPrevious}<button class="nav left" aria-label="Précédente" onclick={() => onmove(-1)}><ChevronLeft size={24} /></button>{/if}
-		{#if hasNext}<button class="nav right" aria-label="Suivante" onclick={() => onmove(1)}><ChevronRight size={24} /></button>{/if}
+		{#if hasPrevious}<button class="nav left" aria-label={t('viewer.previous')} onclick={() => onmove(-1)}><ChevronLeft size={24} /></button>{/if}
+		{#if hasNext}<button class="nav right" aria-label={t('viewer.next')} onclick={() => onmove(1)}><ChevronRight size={24} /></button>{/if}
 	</div>
 	{#if info && item}
 		<dl>
-			<dt>Date</dt>
+			<dt>{t('viewer.date')}</dt>
 			<!-- L'heure est celle de l'appareil : aucun changement de fuseau. -->
-			<dd>{new Date(item.taken).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })}</dd>
-			{#if item.description}<dt>Description</dt><dd>{item.description}</dd>{/if}
-			<dt>Fichier</dt>
+			<dd>{new Date(item.taken).toLocaleString(i18n.locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })}</dd>
+			{#if item.description}<dt>{t('viewer.description')}</dt><dd>{item.description}</dd>{/if}
+			<dt>{t('viewer.file')}</dt>
 			<dd>{item.path}</dd>
-			{#if item.width}<dt>Dimensions</dt><dd>{item.width} × {item.height}</dd>{/if}
-			{#if item.camera}<dt>Appareil</dt><dd>{item.camera}</dd>{/if}
-			{#if item.lat != null}<dt>Position</dt><dd>{item.lat.toFixed(5)}, {item.lon.toFixed(5)}</dd>{/if}
+			{#if item.width}<dt>{t('viewer.dimensions')}</dt><dd>{item.width} × {item.height}</dd>{/if}
+			{#if item.camera}<dt>{t('viewer.camera')}</dt><dd>{item.camera}</dd>{/if}
+			{#if item.lat != null}<dt>{t('viewer.position')}</dt><dd>{item.lat.toFixed(5)}, {item.lon.toFixed(5)}</dd>{/if}
 		</dl>
 	{/if}
 </dialog>

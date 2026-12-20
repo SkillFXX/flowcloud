@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { RotateCcw, Trash2 } from '@lucide/svelte';
 	import FileIcon from './FileIcon.svelte';
 	import { api, formatSize, formatDate } from './api.js';
@@ -31,19 +32,19 @@
 	}
 
 	function empty() {
-		if (confirm(`Supprimer définitivement les ${items.length} élément(s) de la corbeille ? Cette action est irréversible.`))
+		if (confirm(t('trash.confirm_empty', { count: items.length })))
 			act('DELETE', '');
 	}
 
 	function purge(item) {
-		if (confirm(`Supprimer définitivement « ${item.path} » ? Cette action est irréversible.`))
+		if (confirm(t('trash.confirm_purge', { name: item.path })))
 			act('DELETE', item.id);
 	}
 </script>
 
 <header>
-	<h2>Corbeille — {space.name}</h2>
-	{#if items.length}<button class="danger" onclick={empty}><Trash2 size={17} />Vider la corbeille</button>{/if}
+	<h2>{t('trash.title', { name: space.name })}</h2>
+	{#if items.length}<button class="danger" onclick={empty}><Trash2 size={17} />{t('trash.empty_action')}</button>{/if}
 </header>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <ul class="rows">
@@ -52,11 +53,11 @@
 			<FileIcon name={item.path} dir={item.dir} />
 			<span class="path">{item.path}</span>
 			<span class="muted">{formatSize(item.size)} · {formatDate(item.deleted)}</span>
-			<button onclick={() => act('POST', `${item.id}/restore`)}><RotateCcw size={17} />Restaurer</button>
-			<button class="danger" onclick={() => purge(item)}><Trash2 size={17} />Supprimer</button>
+			<button onclick={() => act('POST', `${item.id}/restore`)}><RotateCcw size={17} />{t('trash.restore')}</button>
+			<button class="danger" onclick={() => purge(item)}><Trash2 size={17} />{t('common.delete')}</button>
 		</li>
 	{:else}
-		<li class="muted">La corbeille est vide.</li>
+		<li class="muted">{t('trash.is_empty')}</li>
 	{/each}
 </ul>
 

@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { api, formatDate } from './api.js';
 	import { display } from './people.svelte.js';
 	// share : partage renvoyé par l'API ; onchange recharge la liste.
@@ -9,10 +10,10 @@
 	let copied = $state(false);
 	const url = $derived(share.token ? `${location.origin}/s/${share.token}` : '');
 	const states = {
-		expired: 'Expiré',
-		trashed: 'Suspendu : élément à la corbeille',
-		broken: 'Rompu : élément remplacé ou disparu hors de FlowCloud',
-		suspended: 'Suspendu : son auteur n’a plus le droit de partager'
+		expired: t('share.state_expired'),
+		trashed: t('share.state_trashed'),
+		broken: t('share.state_broken'),
+		suspended: t('share.state_suspended')
 	};
 
 	// Jour d'expiration au format du champ date (le serveur renvoie le lendemain à minuit).
@@ -48,7 +49,7 @@
 	}
 
 	function remove() {
-		if (confirm('Supprimer ce partage ? L’accès sera coupé immédiatement.'))
+		if (confirm(t('share.confirm_delete')))
 			run(() => api('DELETE', `/shares/${share.id}`));
 	}
 
@@ -67,41 +68,41 @@
 	<div class="head">
 		<div>
 			{#if label}<div class="label">{label}</div>{/if}
-			<strong>{share.target ? (share.group ? `Groupe ${share.target}` : display(share.target)) : 'Lien public'}</strong>
+			<strong>{share.target ? (share.group ? t('details.group', { name: share.target }) : display(share.target)) : t('share.public_link')}</strong>
 			<div class="muted small">
-				{share.canWrite ? 'Modification' : 'Lecture'} · par {display(share.createdBy)}
-				{#if share.hasPassword}· mot de passe{/if}
-				{#if share.expires}· jusqu’au {formatDate(new Date(share.expires).getTime() - 1000)}{/if}
+				{share.canWrite ? t('share.can_edit') : t('share.can_read')} · {t('share.by', { name: display(share.createdBy) })}
+				{#if share.hasPassword}· {t('share.password_word')}{/if}
+				{#if share.expires}· {t('share.until', { date: formatDate(new Date(share.expires).getTime() - 1000) })}{/if}
 			</div>
 			{#if share.state !== 'active'}<div class="error small">{states[share.state]}</div>{/if}
 		</div>
 		{#if manage}
 			<div class="actions">
 				{#if share.state === 'broken'}
-					<button onclick={() => run(() => api('POST', `/shares/${share.id}/reactivate`))}>Réactiver</button>
+					<button onclick={() => run(() => api('POST', `/shares/${share.id}/reactivate`))}>{t('share.reactivate')}</button>
 				{/if}
-				<button onclick={() => (editing ? (editing = false) : edit())}>Modifier</button>
-				<button class="danger" onclick={remove}>Supprimer</button>
+				<button onclick={() => (editing ? (editing = false) : edit())}>{t('common.edit')}</button>
+				<button class="danger" onclick={remove}>{t('common.delete')}</button>
 			</div>
 		{/if}
 	</div>
 	{#if url && share.state === 'active'}
 		<div class="link-row">
-			<input type="text" readonly aria-label="Adresse du lien" value={url} onfocus={(e) => e.target.select()} />
-			<button onclick={(e) => copy(e.currentTarget.previousElementSibling)}>{copied ? 'Copié' : 'Copier'}</button>
+			<input type="text" readonly aria-label={t('share.link_address')} value={url} onfocus={(e) => e.target.select()} />
+			<button onclick={(e) => copy(e.currentTarget.previousElementSibling)}>{copied ? t('share.copied') : t('files.copy')}</button>
 		</div>
 	{/if}
 	{#if editing}
 		<form onsubmit={save}>
 			{#if share.target}
-				<label><input type="checkbox" bind:checked={form.canWrite} /> Peut modifier</label>
+				<label><input type="checkbox" bind:checked={form.canWrite} /> {t('share.can_modify')}</label>
 			{/if}
-			<label>Expire le <input type="date" bind:value={form.expires} /></label>
+			<label>{t('share.expires_on')} <input type="date" bind:value={form.expires} /></label>
 			{#if !share.target}
-				<input type="password" autocomplete="new-password" placeholder={share.hasPassword ? 'Nouveau mot de passe' : 'Mot de passe (facultatif)'} disabled={form.removePassword} bind:value={form.password} />
-				{#if share.hasPassword}<label><input type="checkbox" bind:checked={form.removePassword} /> Retirer le mot de passe</label>{/if}
+				<input type="password" autocomplete="new-password" placeholder={share.hasPassword ? t('settings.new_password') : t('share.password_optional')} disabled={form.removePassword} bind:value={form.password} />
+				{#if share.hasPassword}<label><input type="checkbox" bind:checked={form.removePassword} /> {t('share.remove_password')}</label>{/if}
 			{/if}
-			<button class="primary">Enregistrer</button>
+			<button class="primary">{t('editor.save')}</button>
 		</form>
 	{/if}
 	{#if error}<p class="error small" role="alert">{error}</p>{/if}

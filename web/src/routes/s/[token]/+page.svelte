@@ -1,4 +1,5 @@
 <script>
+	import { t } from '#lib/i18n.svelte.js';
 	import { page } from '$app/state';
 	import { Download, ExternalLink, CornerLeftUp } from '@lucide/svelte';
 	import Logo from '#lib/Logo.svelte';
@@ -48,18 +49,18 @@
 	<div class="panel">
 	{#if info?.locked}
 		<form onsubmit={unlock}>
-			<p>Ce lien est protégé par un mot de passe.</p>
-			<input type="password" aria-label="Mot de passe" required bind:value={password} />
-			<button class="primary">Ouvrir</button>
+			<p>{t('public.protected')}</p>
+			<input type="password" aria-label={t('common.password')} required bind:value={password} />
+			<button class="primary">{t('common.open')}</button>
 		</form>
 	{:else if info}
-		<p class="muted">Partagé par {info.from}</p>
+		<p class="muted">{t('public.shared_by', { name: info.from })}</p>
 		<h2>{info.name}{path ? ` / ${path}` : ''}</h2>
 		{#if !info.dir}
-			<p><a class="button primary" href={content('', true)}><Download size={17} />Télécharger</a> <a class="button" href={content('', false)} target="_blank"><ExternalLink size={17} />Ouvrir</a></p>
+			<p><a class="button primary" href={content('', true)}><Download size={17} />{t('common.download')}</a> <a class="button" href={content('', false)} target="_blank"><ExternalLink size={17} />{t('common.open')}</a></p>
 		{:else}
-			{#if path}<p><a href="?path={encodeURIComponent(path.split('/').slice(0, -1).join('/'))}"><CornerLeftUp size={16} /> Dossier parent</a></p>{/if}
-			{#if entries.length}<p><a class="button primary" href={content(path, true)}><Download size={17} />Tout télécharger (ZIP)</a></p>{/if}
+			{#if path}<p><a href="?path={encodeURIComponent(path.split('/').slice(0, -1).join('/'))}"><CornerLeftUp size={16} /> {t('public.parent')}</a></p>{/if}
+			{#if entries.length}<p><a class="button primary" href={content(path, true)}><Download size={17} />{t('public.download_all')}</a></p>{/if}
 			<ul class="rows">
 				{#each entries as entry (entry.name)}
 					<li>
@@ -68,11 +69,11 @@
 						{:else}
 							<a class="name" href={content(join(path, entry.name), false)} target="_blank"><FileIcon name={entry.name} />{entry.name}</a>
 							<span class="muted">{formatSize(entry.size)}</span>
-							<a class="button" href={content(join(path, entry.name), true)}>Télécharger</a>
+							<a class="button" href={content(join(path, entry.name), true)}>{t('common.download')}</a>
 						{/if}
 					</li>
 				{:else}
-					<li class="muted">Ce dossier est vide.</li>
+					<li class="muted">{t('files.empty')}</li>
 				{/each}
 			</ul>
 		{/if}

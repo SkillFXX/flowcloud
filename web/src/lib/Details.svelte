@@ -1,4 +1,5 @@
 <script>
+	import { t, i18n } from './i18n.svelte.js';
 	// Panneau de droite : propriétés, accès, partages et historique d'un élément.
 	import { Share2, X } from '@lucide/svelte';
 	import { api, formatSize } from './api.js';
@@ -26,94 +27,94 @@
 		})().catch((e) => (error = e.message));
 	});
 
-	const roles = { viewer: 'Lecture', editor: 'Modification', manager: 'Responsable' };
-	const rights = { viewer: 'Lire · Télécharger', editor: 'Lire · Créer · Modifier · Supprimer', manager: 'Lire · Créer · Modifier · Supprimer · Gérer les partages' };
-	const when = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+	const roles = { viewer: t('share.can_read'), editor: t('share.can_edit'), manager: t('share.manager') };
+	const rights = { viewer: t('details.rights_viewer'), editor: t('details.rights_editor'), manager: t('details.rights_manager') };
+	const when = (d) => new Date(d).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
 	const parent = $derived(path.split('/').slice(0, -1).join(' / '));
 
 	function sentence(e) {
-		const what = e.path === path ? '' : ` « ${e.path.split('/').pop()} »`;
+		const named = e.path === path ? '' : t('details.named', { name: e.path.split('/').pop() });
 		return (
 			{
-				created: `a créé${what || ' l’élément'}`,
-				uploaded: `a envoyé${what || ' le fichier'}`,
-				edited: `a modifié${what || ' le document'}`,
-				moved: `a déplacé ou renommé${what || ' l’élément'} (avant : ${e.detail})`,
-				trashed: `a mis${what || ' l’élément'} à la corbeille`,
-				restored: `a restauré${what || ' l’élément'}`,
-				shared: `a partagé${what} avec ${e.detail}`,
-				'share-updated': `a modifié un partage${what}`,
-				unshared: `a retiré un partage${what}`
+				created: t('activity.created', { what: named || t('activity.the_item') }),
+				uploaded: t('activity.uploaded', { what: named || t('activity.the_file') }),
+				edited: t('activity.edited', { what: named || t('activity.the_document') }),
+				moved: t('activity.moved', { what: named || t('activity.the_item'), before: e.detail }),
+				trashed: t('activity.trashed', { what: named || t('activity.the_item') }),
+				restored: t('activity.restored', { what: named || t('activity.the_item') }),
+				shared: t('activity.shared', { what: named || t('activity.the_item'), with: e.detail }),
+				'share-updated': t('activity.share_updated', { what: named }),
+				unshared: t('activity.unshared', { what: named })
 			}[e.action] ?? e.action
 		);
 	}
 </script>
 
-<aside class="details" aria-label="Détails de {name}">
+<aside class="details" aria-label={t('details.of', { name })}>
 	<header>
 		<FileIcon {name} dir={info?.dir} />
 		<strong title={name}>{name}</strong>
-		<button class="icon" aria-label="Fermer les détails" onclick={onclose}><X size={20} /></button>
+		<button class="icon" aria-label={t('details.close')} onclick={onclose}><X size={20} /></button>
 	</header>
 	<nav>
-		<button class={{ active: tab === 'details' }} onclick={() => (tab = 'details')}>Détails</button>
-		<button class={{ active: tab === 'activity' }} onclick={() => (tab = 'activity')}>Activité</button>
+		<button class={{ active: tab === 'details' }} onclick={() => (tab = 'details')}>{t('files.details')}</button>
+		<button class={{ active: tab === 'activity' }} onclick={() => (tab = 'activity')}>{t('details.activity')}</button>
 	</nav>
 	<div class="body">
 		{#if error}<p class="error">{error}</p>{/if}
 		{#if info && tab === 'details'}
-			<h3>Informations</h3>
+			<h3>{t('details.info')}</h3>
 			<dl>
-				<dt>Type</dt>
-				<dd>{info.dir ? 'Dossier' : `Fichier${name.includes('.') ? ' ' + name.split('.').pop().toUpperCase() : ''}`}</dd>
-				<dt>Emplacement</dt>
+				<dt>{t('common.type')}</dt>
+				<dd>{info.dir ? t('details.folder') : name.includes('.') ? t('details.file_ext', { ext: name.split('.').pop().toUpperCase() }) : t('details.file')}</dd>
+				<dt>{t('details.location')}</dt>
 				<dd>{space.name}{parent ? ' / ' + parent : ''}</dd>
-				<dt>Taille</dt>
-				<dd>{formatSize(info.size)} ({info.size.toLocaleString('fr-FR')} octets)</dd>
+				<dt>{t('details.size')}</dt>
+				<dd>{formatSize(info.size)} ({t('details.bytes', { n: info.size.toLocaleString(i18n.locale) })})</dd>
 				{#if info.dir}
-					<dt>Contenu</dt>
-					<dd>{info.files} fichier(s), {info.folders} dossier(s)</dd>
+					<dt>{t('details.content')}</dt>
+					<dd>{t('details.counts', { files: info.files, folders: info.folders })}</dd>
 				{/if}
-				<dt>Modifié le</dt>
+				<dt>{t('details.modified')}</dt>
 				<dd>{when(info.modified)}</dd>
-				<dt>Mes droits</dt>
+				<dt>{t('details.my_rights')}</dt>
 				<dd>{rights[info.role]}</dd>
 			</dl>
 
 			{#if info.access.length}
-				<h3>Qui y a accès</h3>
+				<h3>{t('details.who_access')}</h3>
 				<ul>
 					{#each info.access as m}<li><span>{display(m.username)}</span><span class="muted">{roles[m.role]}</span></li>{/each}
 				</ul>
 			{/if}
 
 			{#if canShare}
-				<h3>Partages</h3>
+				<h3>{t('nav.shares')}</h3>
 				<ul>
 					{#each shares as s (s.id)}
 						<li>
-							<span>{s.target ? (s.group ? `Groupe ${s.target}` : display(s.target)) : 'Lien public'}{s.inherited ? ` (via « ${s.path} »)` : ''}</span>
-							<span class={{ muted: true, error: s.state !== 'active' }}>{s.state !== 'active' ? 'Inactif' : s.canWrite ? 'Modification' : 'Lecture'}</span>
+							<span>{s.target ? (s.group ? t('details.group', { name: s.target }) : display(s.target)) : t('share.public_link')}{s.inherited ? t('details.via', { path: s.path }) : ''}</span>
+							<span class={{ muted: true, error: s.state !== 'active' }}>{s.state !== 'active' ? t('share.inactive') : s.canWrite ? t('share.can_edit') : t('share.can_read')}</span>
 						</li>
 					{:else}
-						<li class="muted">Aucun partage.</li>
+						<li class="muted">{t('details.no_shares')}</li>
 					{/each}
 				</ul>
-				<button onclick={onshare}><Share2 size={17} />Gérer les partages</button>
+				<button onclick={onshare}><Share2 size={17} />{t('details.manage_shares')}</button>
 			{/if}
 		{:else if info}
 			<ul class="activity">
 				{#each info.activity as e}
 					<li>
-						<span><b>{e.user ? display(e.user) : 'Quelqu’un'}</b> {sentence(e)}</span>
+						<span><b>{e.user ? display(e.user) : t('details.someone')}</b> {sentence(e)}</span>
 						<span class="muted">{when(e.at)}</span>
 					</li>
 				{:else}
-					<li class="muted">Aucune activité enregistrée. Les changements faits directement sur le disque n’apparaissent pas ici.</li>
+					<li class="muted">{t('details.no_activity')}</li>
 				{/each}
 			</ul>
 		{:else if !error}
-			<p class="muted">Chargement…</p>
+			<p class="muted">{t('common.loading')}</p>
 		{/if}
 	</div>
 </aside>

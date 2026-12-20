@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import L from 'leaflet';
 	import 'leaflet/dist/leaflet.css';
 	import { api } from './api.js';
@@ -83,7 +84,7 @@
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if count === 0}<p class="muted">Aucune photo ne contient de position GPS.</p>{/if}
+{#if count === 0}<p class="muted">{t('map.none')}</p>{/if}
 <div class="map" {@attach attach}></div>
 
 {#if open !== null}

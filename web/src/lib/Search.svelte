@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import FileIcon from './FileIcon.svelte';
 	import { api, openFile } from './api.js';
 	let { q, navigate, scope = null } = $props();
@@ -44,11 +45,11 @@
 
 </script>
 
-<h2>Résultats pour « {q} »{scope ? ` dans ${scope.path ? '« ' + scope.path.split('/').pop() + ' »' : 'ce dossier'}` : ''}</h2>
+<h2>{scope ? (scope.path ? t('search.results_in', { q, name: scope.path.split('/').pop() }) : t('search.results_in_here', { q })) : t('search.results', { q })}</h2>
 {#if status.pending}
-	<p class="muted">{status.pending} fichier(s) encore en cours d’analyse. <button class="link" onclick={load}>Actualiser</button></p>
+	<p class="muted">{t('search.pending', { count: status.pending })} <button class="link" onclick={load}>{t('common.refresh')}</button></p>
 {/if}
-{#if status.failed}<p class="muted">{status.failed} fichier(s) n’ont pas pu être lus : ils restent trouvables par leur nom.</p>{/if}
+{#if status.failed}<p class="muted">{t('search.failed', { count: status.failed })}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if results?.length}
@@ -59,7 +60,7 @@
 				<div class="muted small">
 					{r.where}{parent(r.path) ? ' / ' + parent(r.path) : ''}
 					<!-- Un fichier partagé seul n'a pas de dossier à ouvrir. -->
-					{#if r.path}· <button class="link" onclick={() => goTo(r, parent(r.path))}>Ouvrir le dossier</button>{/if}
+					{#if r.path}· <button class="link" onclick={() => goTo(r, parent(r.path))}>{t('search.open_folder')}</button>{/if}
 				</div>
 				{#if r.snippet}
 					<p class="small">{#each parts(r.snippet) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
@@ -68,7 +69,7 @@
 		{/each}
 	</ul>
 {:else if results}
-	<p class="muted">Aucun résultat.</p>
+	<p class="muted">{t('search.none')}</p>
 {/if}
 
 <style>

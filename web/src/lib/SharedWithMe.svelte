@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { Download, Pin, PinOff, ExternalLink, EllipsisVertical, Eye, Pencil } from '@lucide/svelte';
 	import { findPin, togglePin } from './shell.svelte.js';
 	import FileIcon from './FileIcon.svelte';
@@ -22,16 +23,16 @@
 			x: keyboard ? box.left : event.clientX,
 			y: keyboard ? box.bottom : event.clientY,
 			items: [
-				{ label: 'Ouvrir', icon: ExternalLink, run: () => open(item) },
+				{ label: t('common.open'), icon: ExternalLink, run: () => open(item) },
 				{ separator: true },
-				{ label: item.dir ? 'Télécharger en ZIP' : 'Télécharger', icon: Download, href: contentUrl(`p${item.id}`, '', true) },
-				item.dir && { label: pinned ? 'Retirer des épinglés' : 'Épingler à gauche', icon: pinned ? PinOff : Pin, run: () => togglePin(`p${item.id}`, '') }
+				{ label: item.dir ? t('files.download_zip') : t('common.download'), icon: Download, href: contentUrl(`p${item.id}`, '', true) },
+				item.dir && { label: pinned ? t('files.unpin') : t('files.pin'), icon: pinned ? PinOff : Pin, run: () => togglePin(`p${item.id}`, '') }
 			]
 		};
 	}
 </script>
 
-<h2>Partagés avec moi</h2>
+<h2>{t('shared.title')}</h2>
 {#if items.length}
 	<ul>
 		{#each items as item (item.id)}
@@ -39,17 +40,17 @@
 				<FileIcon name={item.name} dir={item.dir} size={22} />
 				<button class="name" onclick={() => open(item)}>
 					<span class="title">{item.name}</span>
-					<span class="muted from">de {display(item.from)}</span>
+					<span class="muted from">{t('shared.from', { name: display(item.from) })}</span>
 				</button>
 				<span class="perm muted">
-					{#if item.canWrite}<Pencil size={14} />Modification{:else}<Eye size={14} />Lecture{/if}
+					{#if item.canWrite}<Pencil size={14} />{t('share.can_edit')}{:else}<Eye size={14} />{t('share.can_read')}{/if}
 				</span>
-				<button class="icon small" aria-label="Actions sur {item.name}" onclick={(e) => showMenu(e, item)}><EllipsisVertical size={18} /></button>
+				<button class="icon small" aria-label={t('files.actions_on', { name: item.name })} onclick={(e) => showMenu(e, item)}><EllipsisVertical size={18} /></button>
 			</li>
 		{/each}
 	</ul>
 {:else}
-	<p class="muted">Personne n’a encore partagé d’élément avec vous.</p>
+	<p class="muted">{t('shared.empty')}</p>
 {/if}
 
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}

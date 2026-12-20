@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Une personne ou un groupe qui a accès, avec son droit.
 	import { X } from '@lucide/svelte';
 	import Avatar from './Avatar.svelte';
@@ -10,17 +11,17 @@
 	<Avatar {username} {group} />
 	<span class="who">
 		<span>{name}</span>
-		{#if group || note}<span class="muted small">{[group ? 'Groupe' : '', note].filter(Boolean).join(' · ')}</span>{/if}
+		{#if group || note}<span class="muted small">{[group ? t('share.group') : '', note].filter(Boolean).join(' · ')}</span>{/if}
 		{#if problem}<span class="error small">{problem}</span>{/if}
 	</span>
 	{#if manage}
-		<select aria-label="Droit de {name}" value={canWrite ? 'w' : 'r'} onchange={(e) => onright(e.currentTarget.value === 'w')}>
-			<option value="r">Lire</option>
-			<option value="w">Modifier</option>
+		<select aria-label={t('share.right_of', { name })} value={canWrite ? 'w' : 'r'} onchange={(e) => onright(e.currentTarget.value === 'w')}>
+			<option value="r">{t('share.read')}</option>
+			<option value="w">{t('common.edit')}</option>
 		</select>
-		<button type="button" class="icon" aria-label="Retirer {name}" title="Retirer l'accès" onclick={onremove}><X size={19} /></button>
+		<button type="button" class="icon" aria-label={t('admin.remove_named', { name })} title={t('share.remove_access')} onclick={onremove}><X size={19} /></button>
 	{:else}
-		<span class="muted">{canWrite ? 'Modifier' : 'Lire'}</span>
+		<span class="muted">{canWrite ? t('common.edit') : t('share.read')}</span>
 	{/if}
 </li>
 

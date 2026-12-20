@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Prévient l'administrateur qu'une version plus récente est publiée.
 	import { onMount } from 'svelte';
 	import { CircleArrowUp } from '@lucide/svelte';
@@ -18,18 +19,18 @@
 
 {#if update?.available}
 	<div class="card">
-		<strong><CircleArrowUp size={17} />Mise à jour disponible</strong>
-		<span class="muted">{update.count} changement{update.count > 1 ? 's' : ''} depuis votre version</span>
-		<button class="primary" onclick={() => (open = true)}>Mettre à jour</button>
+		<strong><CircleArrowUp size={17} />{t('update.available')}</strong>
+		<span class="muted">{t('update.count', { count: update.count })}</span>
+		<button class="primary" onclick={() => (open = true)}>{t('update.action')}</button>
 	</div>
 {/if}
 
 {#if open}
-	<Modal title="Mettre à jour FlowCloud" onclose={() => (open = false)}>
-		<p>Sur le serveur, dans le dossier de FlowCloud :</p>
+	<Modal title={t('update.title')} onclose={() => (open = false)}>
+		<p>{t('update.on_server')}</p>
 		<pre>./update.sh</pre>
-		<p class="muted">Le script sauvegarde la base, récupère la nouvelle version et relance FlowCloud. Installé sans Docker : <code>git pull</code>, puis reconstruire.</p>
-		<p><a href={update.url} target="_blank" rel="noreferrer">Voir ce qui change</a></p>
+		<p class="muted">{@html t('update.script_help')}</p>
+		<p><a href={update.url} target="_blank" rel="noreferrer">{t('update.changes')}</a></p>
 	</Modal>
 {/if}
 

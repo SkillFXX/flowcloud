@@ -17,4 +17,7 @@ run: db tika web tools
 test: db tools
 	-$(DEV) exec -T db createdb -U flowcloud flowcloud_test 2>/dev/null
 	FLOWCLOUD_TEST_DB='$(TEST_DB)' CGO_ENABLED=0 go test -exec $(CURDIR)/dev/in-tools.sh ./cmd/... ./internal/...
-.PHONY: tika db web tools run test
+# Vérifie les fichiers de langue de l'interface (voir CONTRIBUTING.md).
+locales:
+	python3 dev/locales.py
+.PHONY: tika db web tools run test locales

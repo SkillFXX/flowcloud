@@ -41,6 +41,9 @@ func TestQuotaAndProfile(t *testing.T) {
 
 	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "light", "language": "fr"})
 	bob.want(400, "PUT", "/api/account/preferences", map[string]any{"theme": "rose", "language": "fr"})
+	bob.want(400, "PUT", "/api/account/preferences", map[string]any{"theme": "light", "language": "../x"})
+	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "light", "language": "pt-BR"})
+	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "light", "language": "fr"})
 	if out := bob.want(200, "GET", "/api/status", nil); !strings.Contains(out, `"theme":"light"`) {
 		t.Errorf("statut : %s", out)
 	}

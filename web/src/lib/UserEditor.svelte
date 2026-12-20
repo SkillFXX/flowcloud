@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	// Fiche d'un compte vue par l'administrateur.
 	import { api, formatSize } from './api.js';
 	import Modal from './Modal.svelte';
@@ -28,21 +29,21 @@
 	}
 </script>
 
-<Modal title={`Compte « ${account.name || account.username} »`} {onclose}>
+<Modal title={t('admin.account_title', { name: account.name || account.username })} {onclose}>
 	<form onsubmit={save}>
-		<label>Nom d’affichage<input type="text" maxlength="80" placeholder={account.username} bind:value={form.name} /></label>
-		<label>Adresse e-mail<input type="email" maxlength="200" required={!!account.email} bind:value={form.email} /></label>
-		<label>Quota de stockage (Go)
-			<input type="number" min="0" step="any" placeholder="Sans limite" bind:value={form.quota} />
-			<span class="muted">{formatSize(account.used)} utilisés. Laisser vide pour ne pas limiter.</span>
+		<label>{t('settings.display_name')}<input type="text" maxlength="80" placeholder={account.username} bind:value={form.name} /></label>
+		<label>{t('common.email')}<input type="email" maxlength="200" required={!!account.email} bind:value={form.email} /></label>
+		<label>{t('admin.quota')}
+			<input type="number" min="0" step="any" placeholder={t('admin.no_limit')} bind:value={form.quota} />
+			<span class="muted">{t('admin.quota_hint', { used: formatSize(account.used) })}</span>
 		</label>
 		{#if !self}
-			<label>Nouveau mot de passe<input type="password" minlength="10" autocomplete="new-password" placeholder="Inchangé" bind:value={form.password} /></label>
+			<label>{t('settings.new_password')}<input type="password" minlength="10" autocomplete="new-password" placeholder={t('admin.unchanged')} bind:value={form.password} /></label>
 		{/if}
-		<button class="primary">Enregistrer</button>
+		<button class="primary">{t('editor.save')}</button>
 		{#if !self}
 			<button type="button" class={{ danger: !account.disabled }} onclick={() => run(() => api('PUT', `/users/${account.id}`, { disabled: !account.disabled }))}>
-				{account.disabled ? 'Réactiver le compte' : 'Désactiver le compte'}
+				{account.disabled ? t('admin.enable') : t('admin.disable')}
 			</button>
 		{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}

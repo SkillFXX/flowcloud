@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { Link } from '@lucide/svelte';
 	import { api, formatDate } from './api.js';
 	import { directory, display, loadPeople } from './people.svelte.js';
@@ -15,10 +16,10 @@
 	const people = $derived(shares.filter((s) => s.target));
 	const links = $derived(shares.filter((s) => !s.target));
 	const states = {
-		expired: 'Expiré',
-		trashed: 'Suspendu : élément à la corbeille',
-		broken: 'Rompu : élément remplacé ou disparu hors de FlowCloud',
-		suspended: 'Suspendu : son auteur n’a plus le droit de partager'
+		expired: t('share.state_expired'),
+		trashed: t('share.state_trashed'),
+		broken: t('share.state_broken'),
+		suspended: t('share.state_suspended')
 	};
 
 	async function load() {
@@ -52,8 +53,8 @@
 
 	const note = (s) =>
 		[
-			s.inherited ? `via le dossier « ${s.path} »` : '',
-			s.expires ? `jusqu’au ${formatDate(new Date(s.expires).getTime() - 1000)}` : ''
+			s.inherited ? t('share.via_folder', { path: s.path }) : '',
+			s.expires ? t('share.until', { date: formatDate(new Date(s.expires).getTime() - 1000) }) : ''
 		]
 			.filter(Boolean)
 			.join(' · ');
@@ -68,7 +69,7 @@
 	/>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-	<h3>Personnes et groupes avec accès</h3>
+	<h3>{t('share.people_groups')}</h3>
 	<ul>
 		{#each people as s (s.id)}
 			<AccessRow
@@ -83,19 +84,19 @@
 				onremove={() => run(() => api('DELETE', `/shares/${s.id}`))}
 			/>
 			{#if s.state === 'broken' && s.manage}
-				<li><button onclick={() => run(() => api('POST', `/shares/${s.id}/reactivate`))}>Réactiver</button></li>
+				<li><button onclick={() => run(() => api('POST', `/shares/${s.id}/reactivate`))}>{t('share.reactivate')}</button></li>
 			{/if}
 		{:else}
-			<li class="muted">Vous n’avez encore partagé avec personne.</li>
+			<li class="muted">{t('share.nobody')}</li>
 		{/each}
 	</ul>
 
-	<h3>Lien public</h3>
+	<h3>{t('share.public_link')}</h3>
 	{#each links as s (s.id)}
-		<ShareRow share={s} manage={s.manage} onchange={() => run(async () => {})} label={s.inherited ? `Via le dossier « ${s.path} »` : ''} />
+		<ShareRow share={s} manage={s.manage} onchange={() => run(async () => {})} label={s.inherited ? t('share.via_folder_cap', { path: s.path }) : ''} />
 	{/each}
-	<button onclick={() => create({})}><Link size={17} />Créer un lien public</button>
-	<p class="muted small">Toute personne ayant le lien pourra lire et télécharger. « Modifier » ajoute un mot de passe ou une date de fin.</p>
+	<button onclick={() => create({})}><Link size={17} />{t('share.create_link')}</button>
+	<p class="muted small">{t('share.link_hint')}</p>
 </div>
 
 <style>

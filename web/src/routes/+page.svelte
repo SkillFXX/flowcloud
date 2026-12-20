@@ -1,4 +1,5 @@
 <script>
+	import { t } from '#lib/i18n.svelte.js';
 	import Transfers from '#lib/Transfers.svelte';
 	import UpdateNotice from '#lib/UpdateNotice.svelte';
 	import { goto } from '$app/navigation';
@@ -20,6 +21,7 @@
 	import Settings from '#lib/Settings.svelte';
 	import { display, loadPeople } from '#lib/people.svelte.js';
 	import { applyTheme } from '#lib/theme.svelte.js';
+	import { setLocale } from '#lib/i18n.svelte.js';
 	import Avatar from '#lib/Avatar.svelte';
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
@@ -66,7 +68,10 @@
 		try {
 			status = await api('GET', '/status');
 			features.office = status.office;
-			if (status.user) applyTheme(status.user.theme);
+			if (status.user) {
+					applyTheme(status.user.theme);
+					setLocale(status.user.language);
+				}
 			if (status.user) {
 				spaces = await api('GET', '/spaces');
 				disk = await api('GET', '/storage');
@@ -123,7 +128,7 @@
 
 	function pinMenu(event, p) {
 		event.preventDefault();
-		menu = { x: event.clientX, y: event.clientY, items: [{ label: 'Retirer des épinglés', icon: PinOff, run: () => togglePin(p.space, p.path) }] };
+		menu = { x: event.clientX, y: event.clientY, items: [{ label: t('files.unpin'), icon: PinOff, run: () => togglePin(p.space, p.path) }] };
 	}
 
 	async function logout() {
@@ -164,17 +169,17 @@
 		{#if drawer}<div class="veil" role="presentation" onclick={() => (drawer = false)}></div>{/if}
 		<aside class={{ open: drawer }}>
 			<div class="brand"><Logo /></div>
-			<nav aria-label="Navigation principale">
+			<nav aria-label={t('nav.main')}>
 				{#each spaces.filter((s) => s.kind === 'files') as s}
 					{@render link(view === 'files' && space.id === s.id && !activePin, House, s.name, () => navigate({ space: s.id }))}
 				{/each}
 				{#each pins.list as p (p.id)}
 					<div class="row pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
 						{@render link(activePin?.id === p.id, Folder, p.name, () => openPin(p))}
-						<button class="icon reveal" aria-label="Retirer {p.name} des épinglés" title="Retirer des épinglés" onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
+						<button class="icon reveal" aria-label={t('nav.unpin_named', { name: p.name })} title={t('files.unpin')} onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
 					</div>
 				{/each}
-				<div class="group">Galeries</div>
+				<div class="group">{t('nav.galleries')}</div>
 				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
 					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
 				{/each}
@@ -182,24 +187,24 @@
 					<div class="row" role="presentation" oncontextmenu={(e) => s.role === 'manager' && (e.preventDefault(), (sharing = s))}>
 						{@render link(view === 'files' && space.id === s.id, Images, s.name, () => navigate({ space: s.id }))}
 						{#if s.role === 'manager'}
-							<button class="icon reveal" aria-label="Partager {s.name}" title="Partager" onclick={() => (sharing = s)}><Share2 size={15} /></button>
+							<button class="icon reveal" aria-label={t('nav.share_named', { name: s.name })} title={t('common.share')} onclick={() => (sharing = s)}><Share2 size={15} /></button>
 						{/if}
 					</div>
 				{/each}
-				{@render link(false, Plus, 'Nouvelle galerie', () => (creating = { name: '', error: '' }))}
-				<div class="group">Partages</div>
-				{@render link(view === 'shared', UsersRound, 'Partagés avec moi', () => navigate({ view: 'shared' }))}
-				{@render link(view === 'shares', Share2, 'Mes partages', () => navigate({ view: 'shares' }))}
+				{@render link(false, Plus, t('gallery.new'), () => (creating = { name: '', error: '' }))}
+				<div class="group">{t('nav.shares')}</div>
+				{@render link(view === 'shared', UsersRound, t('shared.title'), () => navigate({ view: 'shared' }))}
+				{@render link(view === 'shares', Share2, t('nav.my_shares'), () => navigate({ view: 'shares' }))}
 				{#if space.role !== 'viewer'}
 					<div class="group"></div>
-					{@render link(view === 'trash', Trash2, 'Corbeille', () => navigate({ view: 'trash' }))}
+					{@render link(view === 'trash', Trash2, t('common.trash'), () => navigate({ view: 'trash' }))}
 				{/if}
 			</nav>
 			{#if disk}
 				<div class="card storage">
-					<strong><HardDrive size={17} />Stockage</strong>
-					<meter min="0" max={disk.total} value={disk.used} aria-label="Occupation du disque"></meter>
-					<span class="muted">{formatSize(disk.used)} utilisés sur {formatSize(disk.total)}</span>
+					<strong><HardDrive size={17} />{t('storage.title')}</strong>
+					<meter min="0" max={disk.total} value={disk.used} aria-label={t('storage.usage_label')}></meter>
+					<span class="muted">{t('storage.used_of', { used: formatSize(disk.used), total: formatSize(disk.total) })}</span>
 				</div>
 			{/if}
 			{#if status.user.admin}<UpdateNotice />{/if}
@@ -207,14 +212,14 @@
 
 		<div class="column">
 			<header>
-				<button class="icon burger" aria-label="Menu" onclick={() => (drawer = true)}><MenuIcon size={22} /></button>
+				<button class="icon burger" aria-label={t('nav.menu')} onclick={() => (drawer = true)}><MenuIcon size={22} /></button>
 				{#if shell.actions.length}
-					<button class="primary new" onclick={(e) => below(e, shell.actions)}><Plus size={20} /><span>Nouveau</span></button>
+					<button class="primary new" onclick={(e) => below(e, shell.actions)}><Plus size={20} /><span>{t('common.new')}</span></button>
 				{/if}
 				{#if shell.selection}
-					<div class="selection" role="toolbar" aria-label="Sélection">
-						<button class="icon" aria-label="Annuler la sélection" onclick={shell.selection.clear}><X size={20} /></button>
-						<strong>{shell.selection.count} sélectionné(s)</strong>
+					<div class="selection" role="toolbar" aria-label={t('selection.title')}>
+						<button class="icon" aria-label={t('selection.cancel')} onclick={shell.selection.clear}><X size={20} /></button>
+						<strong>{t('selection.count', { count: shell.selection.count })}</strong>
 						<div class="wide">
 							{#each shell.selection.actions as a}
 								{#if a.href}
@@ -224,27 +229,27 @@
 								{/if}
 							{/each}
 						</div>
-						<button class="icon narrow" aria-label="Actions sur la sélection" onclick={(e) => below(e, shell.selection.actions)}><EllipsisVertical size={19} /></button>
+						<button class="icon narrow" aria-label={t('selection.actions')} onclick={(e) => below(e, shell.selection.actions)}><EllipsisVertical size={19} /></button>
 					</div>
 				{:else}
 				<form class="search" role="search" onsubmit={search}>
 					<SearchIcon size={18} />
-					<input bind:this={searchInput} type="search" name="q" aria-label="Rechercher" placeholder="Rechercher ( / ou Ctrl+F )" value={q} />
+					<input bind:this={searchInput} type="search" name="q" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={q} />
 					{#if hereKey || searchedIn}
-						<select aria-label="Où chercher" bind:value={where}>
-							<option value="all">Partout</option>
-							<option value="here">Ce dossier</option>
+						<select aria-label={t('search.where')} bind:value={where}>
+							<option value="all">{t('search.everywhere')}</option>
+							<option value="here">{t('search.this_folder')}</option>
 						</select>
 					{/if}
 				</form>
 				{/if}
 				<button
 					class="account"
-					aria-label="Compte {display(status.user.username)}"
+					aria-label={t('nav.account', { name: display(status.user.username) })}
 					onclick={(e) =>
 						below(e, [
-							{ label: 'Paramètres', icon: Settings2, run: () => navigate({ view: 'settings' }) },
-							{ label: `Se déconnecter (${display(status.user.username)})`, icon: LogOut, run: logout }
+							{ label: t('common.settings'), icon: Settings2, run: () => navigate({ view: 'settings' }) },
+							{ label: t('nav.sign_out', { name: display(status.user.username) }), icon: LogOut, run: logout }
 						])}><Avatar username={status.user.username} size={2.5} /></button
 				>
 			</header>
@@ -297,11 +302,11 @@
 		/>
 	{/if}
 	{#if creating}
-		<Modal title="Nouvelle galerie" onclose={() => (creating = null)}>
+		<Modal title={t('gallery.new')} onclose={() => (creating = null)}>
 			<form class="create" onsubmit={createGallery}>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" aria-label="Nom" placeholder="Nom (Vacances, Famille…)" required maxlength="100" autofocus bind:value={creating.name} />
-				<button class="primary">Créer</button>
+				<input type="text" aria-label={t('common.name')} placeholder={t('gallery.name_placeholder')} required maxlength="100" autofocus bind:value={creating.name} />
+				<button class="primary">{t('common.create')}</button>
 			</form>
 			{#if creating.error}<p class="error">{creating.error}</p>{/if}
 		</Modal>

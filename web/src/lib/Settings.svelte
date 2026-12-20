@@ -3,6 +3,7 @@
 	import { api, formatDate, formatSize } from './api.js';
 	import { loadPeople } from './people.svelte.js';
 	import { theme, chooseTheme } from './theme.svelte.js';
+	import { t, i18n, languages, setLocale } from './i18n.svelte.js';
 	import Avatar from './Avatar.svelte';
 	import Admin from './Admin.svelte';
 
@@ -10,20 +11,20 @@
 	let profile = $state(null);
 	let password = $state({ current: '', next: '', again: '' });
 	let message = $state({ text: '', error: false });
-	let language = $state('fr');
+	let language = $derived(i18n.locale);
 	let savedEmail = $state('');
 	let confirmation = $state(''); // mot de passe, pour changer d'adresse
 	let picker = $state();
 
 	const tabs = $derived(
 		[
-			{ id: '', label: 'Profil', icon: User },
-			{ id: 'preferences', label: 'Préférences', icon: SlidersHorizontal },
-			{ id: 'security', label: 'Mot de passe et sécurité', icon: Lock },
-			user.admin && { id: 'admin', label: 'Administration', icon: ShieldCheck }
+			{ id: '', label: t('settings.profile'), icon: User },
+			{ id: 'preferences', label: t('settings.preferences'), icon: SlidersHorizontal },
+			{ id: 'security', label: t('settings.security'), icon: Lock },
+			user.admin && { id: 'admin', label: t('settings.admin'), icon: ShieldCheck }
 		].filter(Boolean)
 	);
-	const current = $derived(tabs.some((t) => t.id === tab) ? tab : '');
+	const current = $derived(tabs.some((x) => x.id === tab) ? tab : '');
 
 	const load = async () => {
 		profile = await api('GET', '/account');
@@ -56,13 +57,13 @@
 			await api('PUT', '/account', { name: profile.name, email: profile.email.trim(), password: confirmation });
 			confirmation = '';
 			await refresh();
-		}, 'Profil enregistré.');
+		}, t('settings.profile_saved'));
 	}
 
 	// La photo est recadrée au carré et réduite ici : on n'envoie que 512 pixels de côté.
 	async function square(file) {
 		const image = await createImageBitmap(file).catch(() => {
-			throw new Error('Ce fichier n’est pas une image lisible.');
+			throw new Error(t('settings.bad_image'));
 		});
 		const side = Math.min(image.width, image.height);
 		const canvas = document.createElement('canvas');
@@ -80,37 +81,43 @@
 		if (!file) return;
 		run(async () => {
 			const res = await fetch('/api/account/avatar', { method: 'PUT', headers: { 'X-FlowCloud': '1', 'Content-Type': 'image/jpeg' }, body: await square(file) });
-			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Envoi impossible.');
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || t('settings.upload_failed'));
 			await refresh();
-		}, 'Photo de profil enregistrée.');
+		}, t('settings.photo_saved'));
 	}
 
 	const removePhoto = () =>
 		run(async () => {
 			await api('DELETE', '/account/avatar');
 			await refresh();
-		}, 'Photo de profil retirée.');
+		}, t('settings.photo_removed'));
 
 	function savePassword(event) {
 		event.preventDefault();
-		if (password.next !== password.again) return (message = { text: 'Les deux nouveaux mots de passe sont différents.', error: true });
+		if (password.next !== password.again) return (message = { text: t('settings.new_passwords_differ'), error: true });
 		run(async () => {
 			await api('PUT', '/account/password', { current: password.current, password: password.next });
 			password = { current: '', next: '', again: '' };
-		}, 'Mot de passe changé. Vos autres appareils ont été déconnectés.');
+		}, t('settings.password_changed'));
+	}
+
+	// La langue du compte suit la personne d'un appareil à l'autre, comme le thème.
+	async function chooseLanguage(code) {
+		await chooseTheme(theme.choice, code);
+		setLocale(code);
 	}
 
 	const themes = [
-		['auto', 'Automatique'],
-		['light', 'Clair'],
-		['dark', 'Sombre']
+		['auto', t('settings.theme_auto')],
+		['light', t('settings.theme_light')],
+		['dark', t('settings.theme_dark')]
 	];
 </script>
 
-<h2>Paramètres</h2>
-<nav aria-label="Sections des paramètres">
-	{#each tabs as t (t.id)}
-		<button class={{ active: current === t.id }} onclick={() => navigate({ view: 'settings', ...(t.id && { tab: t.id }) })}><t.icon size={18} />{t.label}</button>
+<h2>{t('common.settings')}</h2>
+<nav aria-label={t('settings.sections')}>
+	{#each tabs as tab_ (tab_.id)}
+		<button class={{ active: current === tab_.id }} onclick={() => navigate({ view: 'settings', ...(tab_.id && { tab: tab_.id }) })}><tab_.icon size={18} />{tab_.label}</button>
 	{/each}
 </nav>
 {#if message.text}<p class={{ error: message.error }} role="status">{message.text}</p>{/if}
@@ -120,59 +127,59 @@
 {:else if current === 'preferences'}
 	<div class="column">
 		<fieldset>
-			<legend>Thème</legend>
+			<legend>{t('settings.theme')}</legend>
 			<div class="choices">
 				{#each themes as [value, label]}
 					<label class={{ choice: true, on: theme.choice === value }}>
-						<input type="radio" name="theme" {value} checked={theme.choice === value} onchange={() => run(() => chooseTheme(value, language), 'Thème enregistré.')} />
+						<input type="radio" name="theme" {value} checked={theme.choice === value} onchange={() => run(() => chooseTheme(value, language), t('settings.theme_saved'))} />
 						{label}
 					</label>
 				{/each}
 			</div>
-			<p class="muted">« Automatique » suit le réglage de votre appareil.</p>
+			<p class="muted">{t('settings.theme_auto_hint')}</p>
 		</fieldset>
-		<label class="field">Langue
-			<select bind:value={language}>
-				<option value="fr">Français</option>
+		<label class="field">{t('settings.language')}
+			<select value={i18n.locale} onchange={(e) => run(() => chooseLanguage(e.currentTarget.value), t('settings.language_saved'))}>
+				{#each languages as lang (lang.code)}<option value={lang.code}>{lang.name}</option>{/each}
 			</select>
-			<span class="muted">D’autres langues viendront plus tard.</span>
+			<span class="muted">{t('settings.language_hint')}</span>
 		</label>
 	</div>
 {:else if current === 'security'}
 	<form class="column" onsubmit={savePassword}>
-		<label class="field">Mot de passe actuel<input type="password" autocomplete="current-password" required bind:value={password.current} /></label>
-		<label class="field">Nouveau mot de passe<input type="password" autocomplete="new-password" minlength="10" required bind:value={password.next} /><span class="muted">10 caractères minimum.</span></label>
-		<label class="field">Nouveau mot de passe, une seconde fois<input type="password" autocomplete="new-password" required bind:value={password.again} /></label>
-		<button class="primary">Changer le mot de passe</button>
+		<label class="field">{t('settings.current_password')}<input type="password" autocomplete="current-password" required bind:value={password.current} /></label>
+		<label class="field">{t('settings.new_password')}<input type="password" autocomplete="new-password" minlength="10" required bind:value={password.next} /><span class="muted">{t('common.password_min')}</span></label>
+		<label class="field">{t('settings.new_password_again')}<input type="password" autocomplete="new-password" required bind:value={password.again} /></label>
+		<button class="primary">{t('settings.change_password')}</button>
 	</form>
 {:else if profile}
 	<div class="profile">
 		<form class="column" onsubmit={saveProfile}>
-			<label class="field">Adresse e-mail
+			<label class="field">{t('common.email')}
 				<input type="email" maxlength="200" autocomplete="email" required={!!savedEmail} bind:value={profile.email} />
-				<span class="muted">{savedEmail ? 'Elle sert à vous connecter.' : 'Ajoutez-la : elle servira à vous connecter à la place de votre ancien nom.'}</span>
+				<span class="muted">{savedEmail ? t('settings.email_hint') : t('settings.email_add_hint')}</span>
 			</label>
 			{#if profile.email.trim() !== savedEmail}
-				<label class="field">Mot de passe actuel<input type="password" autocomplete="current-password" required bind:value={confirmation} /></label>
+				<label class="field">{t('settings.current_password')}<input type="password" autocomplete="current-password" required bind:value={confirmation} /></label>
 			{/if}
-			<label class="field">Nom d’affichage
+			<label class="field">{t('settings.display_name')}
 				<input type="text" maxlength="80" autocomplete="name" placeholder={user.username} bind:value={profile.name} />
-				<span class="muted">C’est le nom que les autres voient. Il peut s’agir de votre vrai nom ou d’un pseudonyme.</span>
+				<span class="muted">{t('settings.display_name_hint')}</span>
 			</label>
-			<button class="primary">Enregistrer</button>
+			<button class="primary">{t('editor.save')}</button>
 			<dl>
-				<div><dt>Date d’inscription</dt><dd>{formatDate(new Date(profile.created).getTime())}</dd></div>
-				<div><dt>Groupes</dt><dd>{profile.groups.join(', ') || 'Aucun'}</dd></div>
-				<div><dt>Stockage utilisé</dt><dd>{formatSize(profile.used)}{profile.quota ? ` sur ${formatSize(profile.quota)}` : ' (sans limite)'}</dd></div>
+				<div><dt>{t('settings.joined')}</dt><dd>{formatDate(new Date(profile.created).getTime())}</dd></div>
+				<div><dt>{t('settings.groups')}</dt><dd>{profile.groups.join(', ') || t('common.none')}</dd></div>
+				<div><dt>{t('settings.storage_used')}</dt><dd>{formatSize(profile.used)}{profile.quota ? t('settings.of_quota', { quota: formatSize(profile.quota) }) : t('settings.unlimited')}</dd></div>
 			</dl>
 		</form>
 		<div class="photo">
-			<strong>Photo de profil</strong>
+			<strong>{t('settings.photo')}</strong>
 			<Avatar username={user.username} size={15} />
 			<input bind:this={picker} type="file" accept="image/*" hidden onchange={setPhoto} />
 			<div>
-				<button onclick={() => picker.click()}><Pencil size={17} />Modifier</button>
-				{#if profile.avatar}<button class="icon" aria-label="Retirer la photo" title="Retirer la photo" onclick={removePhoto}><Trash2 size={18} /></button>{/if}
+				<button onclick={() => picker.click()}><Pencil size={17} />{t('common.edit')}</button>
+				{#if profile.avatar}<button class="icon" aria-label={t('settings.remove_photo')} title={t('settings.remove_photo')} onclick={removePhoto}><Trash2 size={18} /></button>{/if}
 			</div>
 		</div>
 	</div>

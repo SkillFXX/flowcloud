@@ -1,4 +1,5 @@
 <script>
+	import { t } from './i18n.svelte.js';
 	import { api } from './api.js';
 	import ShareRow from './ShareRow.svelte';
 	let shares = $state(null);
@@ -14,11 +15,11 @@
 	load();
 </script>
 
-<h2>Mes partages</h2>
-<p class="muted">Ce que vous avez partagé, et les partages des espaces que vous gérez.</p>
+<h2>{t('nav.my_shares')}</h2>
+<p class="muted">{t('shares.help')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#each shares ?? [] as share (share.id)}
 	<ShareRow {share} onchange={load} label={`${share.spaceName} / ${share.path}`} />
 {:else}
-	{#if shares}<p class="muted">Aucun partage pour le moment.</p>{/if}
+	{#if shares}<p class="muted">{t('shares.none')}</p>{/if}
 {/each}

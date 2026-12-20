@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -127,12 +128,15 @@ func (s *Server) setProfile(w http.ResponseWriter, r *http.Request, u user) erro
 	return nil
 }
 
+// Une langue est un code court (fr, en, pt-BR) : les traductions elles-mêmes sont dans l'interface.
+var languageCode = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`)
+
 func (s *Server) setPreferences(w http.ResponseWriter, r *http.Request, u user) error {
 	var in struct{ Theme, Language string }
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if (in.Theme != "auto" && in.Theme != "light" && in.Theme != "dark") || in.Language != "fr" {
+	if (in.Theme != "auto" && in.Theme != "light" && in.Theme != "dark") || !languageCode.MatchString(in.Language) {
 		return errBadInput
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE users SET theme = $2, language = $3 WHERE id = $1`, u.ID, in.Theme, in.Language); err != nil {

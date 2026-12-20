@@ -9,7 +9,7 @@
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
 	import Search from '#lib/Search.svelte';
-	import Photos from '#lib/Photos.svelte';
+	import PhotoLibrary from '#lib/PhotoLibrary.svelte';
 
 	let status = $state(null);
 	let spaces = $state([]);
@@ -48,9 +48,11 @@
 	const incoming = $derived(received?.find((r) => `p${r.id}` === params.get('space')));
 
 	// L'adresse porte la navigation : le bouton « retour » du navigateur fonctionne.
-	function navigate({ view = 'files', space: id = space?.id, path = '' }) {
+	function navigate({ view = 'files', space: id = space?.id, path = '', tab, album }) {
 		const q = new URLSearchParams({ view, space: String(id) });
 		if (path) q.set('path', path);
+		if (tab) q.set('tab', tab);
+		if (album) q.set('album', String(album));
 		goto(`?${q}`);
 	}
 
@@ -116,7 +118,10 @@
 			{:else if view === 'trash' && space.role !== 'viewer'}
 				<Trash {space} />
 			{:else if space.kind === 'photos'}
-				{#key space.id}<Photos {space} admin={status.user.admin} />{/key}
+				{#key space.id}
+					<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate}
+						tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
+				{/key}
 			{:else}
 				<Explorer {space} {path} {navigate} />
 			{/if}

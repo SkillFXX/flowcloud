@@ -2,14 +2,20 @@
 package api
 
 import (
+	"encoding/hex"
+	"log"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"flowcloud/internal/auth"
 	"flowcloud/internal/index"
+	"flowcloud/internal/media"
 	"flowcloud/internal/storage"
 )
 
@@ -28,12 +34,16 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error 
 	if err != nil {
 		return err
 	}
+	alb, err := albumFilter(r)
+	if err != nil {
+		return err
+	}
 	type month struct {
 		Month string `json:"month"`
 		Count int    `json:"count"`
 	}
 	rows, err := s.DB.Query(r.Context(), `SELECT to_char(taken, 'YYYY-MM'), count(*) FROM media
-		WHERE space_id = $1 AND status <> 'pending' GROUP BY 1 ORDER BY 1 DESC`, sp.ID)
+		WHERE space_id = $1 AND status <> 'pending'`+inAlbum+` GROUP BY 1 ORDER BY 1 DESC`, sp.ID, alb)
 	if err != nil {
 		return err
 	}
@@ -50,17 +60,19 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error 
 }
 
 type photo struct {
-	ID       int64     `json:"id"`
-	Path     string    `json:"path"`
-	Video    bool      `json:"video"`
-	Taken    time.Time `json:"taken"`
-	Width    int       `json:"width"`
-	Height   int       `json:"height"`
-	Lat      *float64  `json:"lat"`
-	Lon      *float64  `json:"lon"`
-	Duration float32   `json:"duration"`
-	Camera   string    `json:"camera"`
-	Version  string    `json:"v"` // change avec le contenu : sert à mettre en cache
+	ID          int64     `json:"id"`
+	Path        string    `json:"path"`
+	Video       bool      `json:"video"`
+	Taken       time.Time `json:"taken"`
+	Width       int       `json:"width"`
+	Height      int       `json:"height"`
+	Lat         *float64  `json:"lat"`
+	Lon         *float64  `json:"lon"`
+	Duration    float32   `json:"duration"`
+	Camera      string    `json:"camera"`
+	Description string    `json:"description"`
+	Writable    bool      `json:"writable"`
+	Version     string    `json:"v"` // change avec le contenu : sert à mettre en cache
 }
 
 func (s *Server) monthPhotos(w http.ResponseWriter, r *http.Request, u user) error {
@@ -72,16 +84,146 @@ func (s *Server) monthPhotos(w http.ResponseWriter, r *http.Request, u user) err
 	if err != nil {
 		return errBadInput
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT id, path, video, taken, width, height, lat, lon, duration, camera,
-		to_hex(mtime) || '-' || to_hex(size) || '-' || status FROM media
-		WHERE space_id = $1 AND status <> 'pending' AND taken >= $2 AND taken < $3
-		ORDER BY taken DESC, id DESC`, sp.ID, start, start.AddDate(0, 1, 0))
+	alb, err := albumFilter(r)
 	if err != nil {
 		return err
 	}
+	rows, err := s.DB.Query(r.Context(), `SELECT `+photoColumns+` FROM media
+		WHERE space_id = $1 AND status <> 'pending' AND taken >= $3 AND taken < $4`+inAlbum+`
+		ORDER BY taken DESC, id DESC`, sp.ID, alb, start, start.AddDate(0, 1, 0))
+	if err != nil {
+		return err
+	}
+	return writePhotos(w, rows)
+}
+
+// editInfo écrit la date, la position ou la description dans le fichier lui-même.
+func (s *Server) editInfo(w http.ResponseWriter, r *http.Request, u user) error {
+	var in struct {
+		Taken       *string  `json:"taken"` // AAAA-MM-JJTHH:MM
+		Position    bool     `json:"position"`
+		Lat         *float64 `json:"lat"`
+		Lon         *float64 `json:"lon"`
+		Description *string  `json:"description"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	edit := media.Edit{Position: in.Position, Lat: in.Lat, Lon: in.Lon, Description: in.Description}
+	if in.Taken != nil {
+		t, err := time.Parse("2006-01-02T15:04", *in.Taken)
+		if err != nil || t.Year() < 1800 {
+			return errBadInput
+		}
+		edit.Taken = &t
+	}
+	if in.Position && ((in.Lat == nil) != (in.Lon == nil) ||
+		(in.Lat != nil && (*in.Lat < -90 || *in.Lat > 90 || *in.Lon < -180 || *in.Lon > 180))) {
+		return fail(http.StatusBadRequest, "position invalide")
+	}
+	if in.Description != nil && (len(*in.Description) > 2000 || strings.ContainsRune(*in.Description, 0)) {
+		return errBadInput
+	}
+
+	s.tree.Lock()
+	defer s.tree.Unlock()
+	m, err := s.mediaByID(r, u)
+	if err != nil {
+		return err
+	}
+	if m.role == "viewer" {
+		return errForbidden
+	}
+	if !media.Writable(m.path) {
+		return fail(http.StatusBadRequest, "ce format ne permet pas de modifier les informations")
+	}
+	before, err := os.Lstat(m.full)
+	if err != nil {
+		return err
+	}
+	var oldHash string
+	if err := s.DB.QueryRow(r.Context(), `SELECT hash FROM media WHERE id = $1`, m.id).Scan(&oldHash); err != nil {
+		return err
+	}
+	_, random := auth.NewToken()
+	tmp := filepath.Join(s.Store.UploadDir(), "edit-"+hex.EncodeToString(random[:8])+path.Ext(m.path))
+	defer os.Remove(tmp)
+	if err := media.Write(r.Context(), m.full, tmp, edit); err != nil {
+		log.Print(err)
+		return fail(http.StatusUnprocessableEntity, "impossible de modifier ce fichier, il est resté intact")
+	}
+	// L'original n'est remplacé que par un fichier relisible.
+	if _, err := media.Read(r.Context(), tmp); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o640); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, m.full); err != nil {
+		return err
+	}
+	after, err := os.Lstat(m.full)
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE media SET inode = $2, size = $3, mtime = $4, status = 'pending' WHERE id = $1`,
+		m.id, storage.Inode(after), after.Size(), after.ModTime().UnixNano()); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3
+		AND trash_id IS NULL`, m.space, m.path, storage.Inode(before), storage.Inode(after)); err != nil {
+		return err
+	}
+	if s.Process != nil {
+		if err := s.Process(r.Context(), m.id); err != nil {
+			return err
+		}
+	}
+	// Le contenu a changé : les albums suivent la nouvelle empreinte.
+	err = s.tx(r.Context(), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO album_items
+			SELECT i.album_id, m.hash FROM album_items i JOIN albums a ON a.id = i.album_id
+			JOIN media m ON m.id = $1 AND m.space_id = a.space_id
+			WHERE i.hash = $2 AND m.hash <> $2 AND m.status <> 'pending' ON CONFLICT DO NOTHING`, m.id, oldHash); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `DELETE FROM album_items i USING albums a
+			WHERE a.id = i.album_id AND a.space_id = $1 AND i.hash = $2
+			AND NOT EXISTS (SELECT 1 FROM media WHERE space_id = $1 AND hash = $2)
+			AND EXISTS (SELECT 1 FROM media WHERE id = $3 AND status <> 'pending')`, m.space, oldHash, m.id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// geoPhotos liste les éléments situés, pour la carte.
+func (s *Server) geoPhotos(w http.ResponseWriter, r *http.Request, u user) error {
+	sp, err := s.photoSpace(r, u)
+	if err != nil {
+		return err
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT `+photoColumns+` FROM media
+		WHERE space_id = $1 AND status <> 'pending' AND lat IS NOT NULL ORDER BY taken DESC, id DESC`, sp.ID)
+	if err != nil {
+		return err
+	}
+	return writePhotos(w, rows)
+}
+
+const photoColumns = `id, path, video, taken, width, height, lat, lon, duration, camera,
+	description, false, to_hex(mtime) || '-' || to_hex(size) || '-' || status`
+
+func writePhotos(w http.ResponseWriter, rows pgx.Rows) error {
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[photo])
 	if err != nil {
 		return err
+	}
+	for i := range out {
+		out[i].Writable = media.Writable(out[i].Path)
 	}
 	return writeJSON(w, http.StatusOK, out)
 }

@@ -29,6 +29,8 @@ type Server struct {
 	Office office.Config
 	// Changed est appelé après toute requête qui a pu modifier le disque.
 	Changed func()
+	// Process relit sans attendre une photo qui vient d'être modifiée.
+	Process func(context.Context, int64) error
 
 	logins  limiter
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
@@ -133,7 +135,17 @@ func (s *Server) Handler() http.Handler {
 
 	auth("GET /api/spaces/{space}/timeline", s.timeline)
 	auth("GET /api/spaces/{space}/media", s.monthPhotos)
+	auth("GET /api/spaces/{space}/geo", s.geoPhotos)
 	auth("GET /api/media/{id}/{variant}", s.mediaFile)
+
+	auth("GET /api/spaces/{space}/albums", s.listAlbums)
+	auth("POST /api/spaces/{space}/albums", s.createAlbum)
+	auth("PUT /api/albums/{id}", s.renameAlbum)
+	auth("DELETE /api/albums/{id}", s.deleteAlbum)
+	auth("POST /api/albums/{id}/items", s.albumItems)
+	auth("DELETE /api/albums/{id}/items", s.albumItems)
+	auth("POST /api/media/{id}/transfer", s.transfer)
+	auth("PUT /api/media/{id}/info", s.editInfo)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, fail(http.StatusNotFound, "introuvable"))

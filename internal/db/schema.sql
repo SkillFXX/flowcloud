@@ -122,3 +122,22 @@ WITH new AS (
     WHERE NOT EXISTS (SELECT 1 FROM spaces s WHERE s.owner_id = u.id AND s.kind = 'photos')
     RETURNING id, owner_id)
 INSERT INTO members SELECT id, owner_id, 'manager' FROM new;
+
+-- L'empreinte du contenu identifie une photo même après déplacement ou restauration d'une
+-- sauvegarde. Les éléments lus avant son ajout sont repassés en traitement.
+ALTER TABLE media ADD COLUMN IF NOT EXISTS hash text NOT NULL DEFAULT '';
+UPDATE media SET status = 'pending' WHERE hash = '' AND status = 'done';
+
+-- Données de l'utilisateur : elles ne se reconstruisent pas depuis le disque.
+CREATE TABLE IF NOT EXISTS albums (
+    id       bigserial PRIMARY KEY,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    name     text NOT NULL,
+    UNIQUE (space_id, name)
+);
+CREATE TABLE IF NOT EXISTS album_items (
+    album_id bigint NOT NULL REFERENCES albums ON DELETE CASCADE,
+    hash     text NOT NULL,
+    PRIMARY KEY (album_id, hash)
+);
+ALTER TABLE media ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';

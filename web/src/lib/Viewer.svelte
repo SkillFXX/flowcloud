@@ -1,5 +1,10 @@
 <script>
-	let { item, canWrite, hasPrevious, hasNext, onmove, onclose, onremove } = $props();
+	import InfoEditor from './InfoEditor.svelte';
+	import PhotoActions from './PhotoActions.svelte';
+
+	let { item, space, spaces, hasPrevious, hasNext, onmove, onclose, onremove, onchange } = $props();
+	let dialog = $state(null); // 'edit', 'album' ou 'transfer'
+	const canWrite = $derived(space.role !== 'viewer');
 	let info = $state(false);
 	let error = $state('');
 	let touch = null;
@@ -36,6 +41,9 @@
 		<span>{name}</span>
 		{#if item}
 			<button onclick={() => (info = !info)}>Infos</button>
+			{#if canWrite && item.writable}<button onclick={() => (dialog = 'edit')}>Modifier</button>{/if}
+			{#if canWrite}<button onclick={() => (dialog = 'album')}>+ Album</button>{/if}
+			<button onclick={() => (dialog = 'transfer')}>Vers…</button>
 			<a class="button" href="/api/media/{item.id}/original?download=1">Télécharger</a>
 			{#if canWrite}<button class="danger" onclick={remove}>Corbeille</button>{/if}
 		{/if}
@@ -60,6 +68,7 @@
 			<dt>Date</dt>
 			<!-- L'heure est celle de l'appareil : aucun changement de fuseau. -->
 			<dd>{new Date(item.taken).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })}</dd>
+			{#if item.description}<dt>Description</dt><dd>{item.description}</dd>{/if}
 			<dt>Fichier</dt>
 			<dd>{item.path}</dd>
 			{#if item.width}<dt>Dimensions</dt><dd>{item.width} × {item.height}</dd>{/if}
@@ -68,6 +77,12 @@
 		</dl>
 	{/if}
 </dialog>
+
+{#if dialog === 'edit' && item}
+	<InfoEditor {item} onclose={() => (dialog = null)} ondone={onchange} />
+{:else if dialog && item}
+	<PhotoActions type={dialog} ids={[item.id]} {space} {spaces} onclose={() => (dialog = null)} ondone={(moved) => moved && onchange(true)} />
+{/if}
 
 <style>
 	dialog {

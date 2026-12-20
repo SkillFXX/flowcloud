@@ -41,6 +41,7 @@ type Info struct {
 	Lat, Lon      *float64
 	Duration      float64
 	Camera        string
+	Description   string
 }
 
 func run(ctx context.Context, limit time.Duration, name string, args ...string) ([]byte, error) {
@@ -115,6 +116,9 @@ func Read(ctx context.Context, file string) (Info, error) {
 	}
 	info.Duration = num("Duration")
 	info.Camera = strings.TrimSpace(str("Make") + " " + str("Model"))
+	if info.Description = str("Description"); info.Description == "" {
+		info.Description = str("ImageDescription")
+	}
 	return info, nil
 }
 

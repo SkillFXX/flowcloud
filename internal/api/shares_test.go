@@ -78,7 +78,7 @@ func setupTest(t *testing.T, options ...func(*Server)) (newClient func() client,
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, sessions, spaces, members, trash, shares, docs, index_files, media RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE users, sessions, spaces, members, trash, shares, docs, index_files, media, albums, album_items RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	data = t.TempDir()

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"flowcloud/internal/index"
@@ -21,7 +22,7 @@ func TestPhotos(t *testing.T) {
 		}
 	}
 	var x *index.Indexer
-	newClient, data := setupTest(t, func(s *Server) { x = index.New(s.DB, s.Store, "") })
+	newClient, data := setupTest(t, func(s *Server) { x = index.New(s.DB, s.Store, ""); s.Process = x.ProcessOne })
 	alice, bob := newClient(), newClient()
 	const pw = "test-password-123"
 	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
@@ -105,6 +106,19 @@ func TestPhotos(t *testing.T) {
 		t.Error("la vidéo aurait dû être convertie, sans toucher à l'original")
 	}
 
+	// Albums : le contenu est retrouvé par empreinte, et reste privé.
+	var created struct{ ID int64 }
+	json.Unmarshal([]byte(alice.want(201, "POST", "/api/spaces/2/albums", map[string]any{"name": "Vacances"})), &created)
+	album := fmt.Sprintf("/api/albums/%d", created.ID)
+	inAlbum := fmt.Sprintf("/api/spaces/2/media?month=2019-08&album=%d", created.ID)
+	alice.want(204, "POST", album+"/items", map[string]any{"media": []int64{p.ID}})
+	bob.want(404, "POST", album+"/items", map[string]any{"media": []int64{p.ID}})
+	bob.want(404, "DELETE", album, nil)
+	bob.want(200, "GET", fmt.Sprintf("/api/spaces/4/timeline?album=%d", created.ID), nil)
+	if out := bob.want(200, "GET", fmt.Sprintf("/api/spaces/4/media?month=2019-08&album=%d", created.ID), nil); out != "[]\n" {
+		t.Errorf("album d'un autre : %s", out)
+	}
+
 	// Déplacée à la main : même élément, mêmes miniatures.
 	moved := filepath.Join(root, "ailleurs.jpg")
 	os.Rename(photoFile, moved)
@@ -113,6 +127,36 @@ func TestPhotos(t *testing.T) {
 		t.Errorf("après déplacement : %+v", after)
 	}
 	alice.want(200, "GET", fmt.Sprintf("/api/media/%d/thumb", p.ID), nil)
+
+	// Modification des informations : écrite dans le fichier, album conservé.
+	info := fmt.Sprintf("/api/media/%d/info", p.ID)
+	bob.want(404, "PUT", info, map[string]any{"description": "x"})
+	alice.want(400, "PUT", info, map[string]any{"position": true, "lat": 200, "lon": 0})
+	alice.want(204, "PUT", info, map[string]any{"taken": "2018-05-03T09:15", "position": true, "lat": -33.5, "lon": 151.25,
+		"description": "Été à la plage"})
+	out, err := exec.Command("exiftool", "-n", "-s3", "-DateTimeOriginal", "-GPSLatitude#", "-GPSLatitudeRef", "-XMP-dc:Description", moved).Output()
+	if err != nil || string(out) != "2018:05:03 09:15:00\n-33.5\nS\nÉté à la plage\n" {
+		t.Errorf("métadonnées écrites : %q %v", out, err)
+	}
+	edited := month("2018-05")
+	if edited.ID != p.ID || *edited.Lat != -33.5 || *edited.Lon != 151.25 || edited.Description != "Été à la plage" || !edited.Writable {
+		t.Errorf("après modification : %+v", edited)
+	}
+	if o := alice.want(200, "GET", fmt.Sprintf("/api/spaces/2/media?month=2018-05&album=%d", created.ID), nil); o == "[]\n" {
+		t.Error("la photo modifiée a quitté son album")
+	}
+	if o := alice.want(200, "GET", "/api/spaces/2/geo", nil); !strings.Contains(o, "151.25") {
+		t.Errorf("carte : %s", o)
+	}
+	bob.want(404, "GET", "/api/spaces/2/geo", nil)
+	// Vidéo : mêmes champs, autres balises.
+	alice.want(204, "PUT", fmt.Sprintf("/api/media/%d/info", v.ID),
+		map[string]any{"taken": "2017-03-02T18:00", "position": true, "lat": 48.85, "lon": 2.35, "description": "Anniversaire"})
+	if nv := month("2017-03"); !nv.Video || nv.Lat == nil || nv.Description != "Anniversaire" || nv.Taken.Hour() != 18 {
+		t.Errorf("vidéo modifiée : %+v", nv)
+	}
+	// Retour à la date d'origine pour la suite.
+	alice.want(204, "PUT", info, map[string]any{"taken": "2019-08-14T17:30"})
 
 	// Envoi par le site : rangé par année et mois de prise de vue ; le reste est refusé.
 	content, _ := os.ReadFile(moved)
@@ -130,6 +174,17 @@ func TestPhotos(t *testing.T) {
 		t.Error("l'envoi devait être rangé dans 2019/08")
 	}
 
+	// Copie vers la photothèque Famille : l'original reste.
+	alice.want(201, "POST", "/api/spaces", map[string]any{"name": "Famille", "kind": "photos"})
+	transfer := fmt.Sprintf("/api/media/%d/transfer", p.ID)
+	bob.want(404, "POST", transfer, map[string]any{"space": 5})
+	alice.want(400, "POST", transfer, map[string]any{"space": 1})
+	alice.want(204, "POST", transfer, map[string]any{"space": 5})
+	family := filepath.Join(data, "photos", "Équipe - Famille", "ailleurs.jpg")
+	if a, b := fileContent(family), fileContent(moved); a == "" || a != b {
+		t.Error("la copie dans Famille est absente ou différente")
+	}
+
 	// À la corbeille : disparaît aussitôt de la chronologie.
 	alice.want(204, "DELETE", "/api/spaces/2/files?path=ailleurs.jpg", nil)
 	var list []photo
@@ -137,4 +192,19 @@ func TestPhotos(t *testing.T) {
 	if len(list) != 0 {
 		t.Errorf("encore visible : %+v", list)
 	}
+	// Restaurée : de nouveau dans son album.
+	var trash []struct{ ID int64 }
+	json.Unmarshal([]byte(alice.want(200, "GET", "/api/spaces/2/trash", nil)), &trash)
+	alice.want(204, "POST", fmt.Sprintf("/api/spaces/2/trash/%d/restore", trash[0].ID), nil)
+	process()
+	json.Unmarshal([]byte(alice.want(200, "GET", inAlbum, nil)), &list)
+	// L'envoi « envoi.jpg » a le même contenu : les deux copies apparaissent.
+	if len(list) != 2 {
+		t.Errorf("album après restauration : %+v", list)
+	}
+}
+
+func fileContent(file string) string {
+	b, _ := os.ReadFile(file)
+	return string(b)
 }

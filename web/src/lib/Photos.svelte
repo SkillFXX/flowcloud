@@ -1,8 +1,14 @@
 <script>
 	import { api, upload } from './api.js';
+	import { SvelteSet } from 'svelte/reactivity';
 	import Viewer from './Viewer.svelte';
+	import PhotoActions from './PhotoActions.svelte';
 
-	let { space, admin } = $props();
+	let { space, spaces, admin, album = null } = $props();
+	let selecting = $state(false);
+	let actions = $state(null); // 'album' ou 'transfer'
+	const selected = new SvelteSet();
+	const filter = $derived(album ? `album=${album.id}` : '');
 	const HEADER = 44;
 	const GAP = 3;
 
@@ -63,7 +69,7 @@
 		fetched.set(month, version);
 		const id = space.id;
 		try {
-			const list = await api('GET', `/spaces/${id}/media?month=${month}`);
+			const list = await api('GET', `/spaces/${id}/media?month=${month}&${filter}`);
 			if (id === space.id) items[month] = list;
 		} catch (e) {
 			fetched.delete(month);
@@ -77,7 +83,7 @@
 	async function refresh() {
 		const id = space.id;
 		try {
-			const t = await api('GET', `/spaces/${id}/timeline`);
+			const t = await api('GET', `/spaces/${id}/timeline?${filter}`);
 			if (id !== space.id) return;
 			// On ne recharge les listes que si quelque chose a bougé.
 			if (JSON.stringify(t.months) !== JSON.stringify(months) || pending) version++;
@@ -131,6 +137,49 @@
 		for (const s of visible) loadMonth(s.month);
 	}
 
+	function stopSelecting() {
+		selecting = false;
+		selected.clear();
+	}
+
+	// Après une modification : tout ce qui est affiché peut avoir changé de place.
+	async function changed(closeViewer = true) {
+		if (closeViewer) open = null;
+		version++;
+		await refresh();
+		for (const s of visible) loadMonth(s.month);
+	}
+
+	async function forSelected(action) {
+		try {
+			await action([...selected]);
+			stopSelecting();
+			error = '';
+		} catch (e) {
+			error = e.message;
+		}
+		await changed();
+	}
+
+	// La corbeille travaille par chemin : on le retrouve dans les mois chargés.
+	function trashSelected() {
+		if (!confirm(`Mettre ${selected.size} élément(s) à la corbeille ?`)) return;
+		forSelected(async (ids) => {
+			const all = Object.values(items).flat();
+			for (const id of ids) {
+				const item = all.find((i) => i.id === id);
+				if (item) await api('DELETE', `/spaces/${space.id}/files?path=${encodeURIComponent(item.path)}`);
+			}
+		});
+	}
+
+	const removeFromAlbum = () => forSelected((ids) => api('DELETE', `/albums/${album.id}/items`, { media: ids }));
+
+	function clicked(item, index) {
+		if (!selecting) open = index;
+		else if (item && !selected.delete(item.id)) selected.add(item.id);
+	}
+
 	async function picked(event) {
 		const files = [...event.target.files];
 		event.target.value = '';
@@ -162,8 +211,9 @@
 
 <div class="photos">
 	<header>
-		<h2>{space.name}</h2>
-		{#if canWrite}
+		<h2>{album ? album.name : space.name}</h2>
+		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? 'Annuler' : 'Sélectionner'}</button>
+		{#if canWrite && !album}
 			<label class="button primary">Ajouter des photos<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
 		{/if}
 		{#if months.length > 1}
@@ -172,8 +222,19 @@
 				{#each months as m}<option value={m.month}>{monthName(m.month)} ({m.count})</option>{/each}
 			</select>
 		{/if}
-		{#if admin}<button onclick={rescan}>Rescanner</button>{/if}
+		{#if admin && !album}<button onclick={rescan}>Rescanner</button>{/if}
 	</header>
+	{#if selecting}
+		<div class="selection">
+			<strong>{selected.size} sélectionné(s)</strong>
+			{#if selected.size}
+				{#if canWrite}<button onclick={() => (actions = 'album')}>Ajouter à un album</button>{/if}
+				<button onclick={() => (actions = 'transfer')}>Vers une photothèque…</button>
+				{#if canWrite && album}<button onclick={removeFromAlbum}>Retirer de l’album</button>{/if}
+				{#if canWrite}<button class="danger" onclick={trashSelected}>Corbeille</button>{/if}
+			{/if}
+		</div>
+	{/if}
 	{#if busy}<p class="muted">Envoi {transfers.done + 1} sur {transfers.total}… Gardez cette page ouverte.</p>{/if}
 	{#each transfers.errors as message}<p class="error">{message}</p>{/each}
 	{#if pending}<p class="muted">{pending} élément(s) en cours de traitement…</p>{/if}
@@ -199,7 +260,8 @@
 						style:width="{cell}px"
 						style:height="{cell}px"
 						aria-label={item?.path ?? 'Chargement'}
-						onclick={() => (open = s.first + i)}
+						aria-pressed={selecting ? selected.has(item?.id) : undefined}
+						onclick={() => clicked(item, s.first + i)}
 					>
 						{#if item}
 							<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
@@ -213,14 +275,19 @@
 </div>
 
 {#if open !== null}
-	<Viewer item={at(open)} {canWrite} hasPrevious={open > 0} hasNext={open < total - 1} onmove={(d) => (open = Math.min(total - 1, Math.max(0, open + d)))} onclose={() => (open = null)} onremove={remove} />
+	<Viewer item={at(open)} {space} {spaces} onchange={changed} hasPrevious={open > 0} hasNext={open < total - 1} onmove={(d) => (open = Math.min(total - 1, Math.max(0, open + d)))} onclose={() => (open = null)} onremove={remove} />
+{/if}
+
+{#if actions}
+	<PhotoActions type={actions} ids={[...selected]} {space} {spaces} onclose={() => (actions = null)} ondone={async () => (stopSelecting(), await changed())} />
 {/if}
 
 <style>
 	.photos {
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - 3rem);
+		flex: 1;
+		min-height: 0;
 	}
 	header {
 		display: flex;
@@ -272,9 +339,18 @@
 		color: white;
 		font-size: 0.75rem;
 	}
-	@media (max-width: 45rem) {
-		.photos {
-			height: calc(100dvh - 6rem);
-		}
+	.selection {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+	}
+	.cell[aria-pressed='true'] {
+		outline: 4px solid var(--accent);
+		outline-offset: -4px;
+	}
+	.cell[aria-pressed='true'] img {
+		opacity: 0.55;
 	}
 </style>

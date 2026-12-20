@@ -4,8 +4,8 @@ Cloud personnel auto-hébergé (famille et amis). Échanges, interface et docume
 identifiants de code en anglais.
 
 ## Façon de travailler
+- Commiter au fil du développement (demandé par l'utilisateur).
 - Avant une décision structurante ou risquée pour la suite, s'arrêter et demander.
-- Pas de commit sans demande.
 
 ## Décisions
 - Stack : Go (un seul binaire), SvelteKit en SPA statique, PostgreSQL. Pas de Rust.
@@ -39,7 +39,11 @@ identifiants de code en anglais.
 - Fichiers déposés à la main ou via le site (`AAAA/MM` selon la date de prise de vue), dans
   `data/photos/<nom>/`. Miniatures et vidéos converties dans `data/.flowcloud/cache/`.
 - Pas de reprise des albums Immich pour le moment.
-- Restent à faire : albums, carte, modification des métadonnées, partage depuis la photothèque.
+- Albums rattachés à l'empreinte du contenu (`media.hash`), pas à l'identifiant ni au chemin.
+- Date, position et description écrites dans le fichier (copie vérifiée puis remplacement).
+  Pas de sidecar .xmp pour l'instant : avi, mkv, webm, mts, 3gp et gif ne sont pas modifiables.
+- Carte : Leaflet, fonds OpenStreetMap.
+- Restent à faire : partage d'albums ou de photos par lien, sidecars .xmp.
 
 ## Feuille de route
 1. Comptes, espaces, explorateur, upload, corbeille

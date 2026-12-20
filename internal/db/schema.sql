@@ -235,3 +235,8 @@ CREATE TABLE IF NOT EXISTS settings (
     content   boolean NOT NULL DEFAULT true
 );
 INSERT INTO settings DEFAULT VALUES ON CONFLICT DO NOTHING;
+
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ocr boolean NOT NULL DEFAULT true;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS languages text NOT NULL DEFAULT 'fra+eng';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS documents int NOT NULL DEFAULT 1; -- analysés de front
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS update_check boolean NOT NULL DEFAULT true;

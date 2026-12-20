@@ -8,3 +8,4 @@ web/build/*
 /data-demo/
 /dev/*.local
 /*.tar.gz
+/*.dump

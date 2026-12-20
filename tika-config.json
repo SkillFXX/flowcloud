@@ -1,1 +1,1 @@
-{"text-recognizers":[{"tesseract-ocr-parser":{"language":"fra+eng"}}]}
+{"server":{"allowPerRequestConfig":true},"pipes":{"numClients":2},"text-recognizers":[{"tesseract-ocr-parser":{"language":"fra+eng"}}]}

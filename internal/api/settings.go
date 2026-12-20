@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"runtime"
+	"slices"
+	"strings"
 
 	"flowcloud/internal/index"
 )
@@ -40,11 +42,26 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Workers < 1 || in.Workers > 16 || in.Threads < 1 || in.Threads > 256 {
+	if in.Workers < 1 || in.Workers > 16 || in.Threads < 1 || in.Threads > 256 || in.Documents < 1 || in.Documents > 2 {
 		return errBadInput
 	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4`,
-		in.Workers, in.Threads, in.Transcode, in.Content); err != nil {
+	for _, l := range strings.Split(in.Languages, "+") {
+		if !slices.Contains(index.OCRLanguages, l) {
+			return fail(http.StatusBadRequest, "choisissez au moins une langue pour l'OCR")
+		}
+	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4,
+		ocr = $5, languages = $6, documents = $7, update_check = $8`, in.Workers, in.Threads, in.Transcode, in.Content,
+		in.OCR, in.Languages, in.Documents, in.UpdateCheck); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// reindex refait l'analyse de tous les documents, après un changement de langues ou d'OCR.
+func (s *Server) reindex(w http.ResponseWriter, r *http.Request, _ user) error {
+	if _, err := s.DB.Exec(r.Context(), `UPDATE index_files SET status = 'pending' WHERE status IN ('done', 'error')`); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

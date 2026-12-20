@@ -62,8 +62,11 @@ identifiants de code en anglais.
   Tout résultat est revérifié sur le disque avant d'être renvoyé.
 
 ## Photothèque
-- File d'attente dans PostgreSQL (colonnes `status`), pas de Redis. Réglages à chaud dans la table
-  `settings` (administration → Maintenance) ; l'OCR se limite par `OCR_THREADS` / `TIKA_CPUS`.
+- File d'attente dans PostgreSQL (colonnes `status`), pas de Redis. Tous les réglages de traitement,
+  OCR compris, sont à chaud dans la table `settings` (administration → Maintenance), pas dans `.env`.
+  Tika les reçoit à chaque requête (`allowPerRequestConfig`, Tika non exposé) ; `numClients: 2`.
+- Mise à jour : comparaison du commit installé avec `main` sur GitHub ; `update.sh`. Pas de bouton
+  qui reconstruit (il faudrait donner le socket Docker à l'application).
 - Un envoi déjà présent dans la photothèque est ignoré : `media.hash`, ou `media.origin` (empreinte
   d'origine, gardée quand on modifie les informations).
 - Outils (ExifTool, libvips, FFmpeg) dans l'image `flowcloud-tools` (`Dockerfile.dev`) : `make run`

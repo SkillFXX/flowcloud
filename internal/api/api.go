@@ -32,7 +32,11 @@ type Server struct {
 	Changed func()
 	// Process relit sans attendre une photo qui vient d'être modifiée.
 	Process func(context.Context, int64) error
+	// Revision est le commit installé ; GitHub remplace l'adresse de son API dans les tests.
+	Revision string
+	GitHub   string
 
+	updates updateCache
 	logins  limiter
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
 	// tree garde cohérents le disque et les chemins des partages pendant un déplacement.
@@ -158,6 +162,8 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /api/rescan", s.rescan)
 	admin("GET /api/settings", s.getSettings)
 	admin("PUT /api/settings", s.setSettings)
+	admin("POST /api/reindex", s.reindex)
+	admin("GET /api/update", s.checkUpdate)
 
 	auth("GET /api/spaces/{space}/timeline", s.timeline)
 	auth("GET /api/spaces/{space}/media", s.monthPhotos)

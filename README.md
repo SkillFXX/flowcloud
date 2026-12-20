@@ -80,12 +80,9 @@ adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
 ## Processeur et traitements
 
 Les traitements en arrière-plan attendent leur tour dans la base : un redémarrage ne perd rien.
-
-- Photos et vidéos : **Paramètres → Administration → Maintenance** règle le nombre traitées en même
-  temps, les cœurs par tâche (par défaut la moitié de ceux du serveur), la conversion des vidéos et
-  l'analyse des documents. On y voit aussi la file d'attente.
-- OCR : il tourne dans le conteneur `tika`, un document à la fois. `OCR_THREADS` (1 par défaut) et
-  `TIKA_CPUS` (0 = sans limite) dans `.env`, puis `docker compose up -d`.
+Tout se règle dans **Paramètres → Administration → Maintenance** : photos traitées en même temps,
+cœurs par tâche, conversion des vidéos, lecture des documents, OCR et ses langues. On y voit aussi
+la file d'attente.
 
 ## Sauvegarde
 
@@ -118,16 +115,20 @@ docker compose up -d --build
 
 ## Mise à jour
 
-1. Faire une sauvegarde.
-2. Récupérer la nouvelle version : `git pull` dans le dossier `flowcloud`.
-3. Fermer les documents ouverts, puis faire enregistrer OnlyOffice :
-   `docker compose exec onlyoffice documentserver-prepare4shutdown.sh`.
-4. `docker compose up -d --build`.
+Quand une version plus récente est publiée, l'administrateur en est prévenu en bas de la barre
+latérale (désactivable dans Maintenance). Sur le serveur, dans le dossier de FlowCloud :
 
-La base et les fichiers sont conservés : la base appartient au projet Docker `flowcloud`, quel que
-soit le dossier du code, et les fichiers restent dans `DATA_DIR` (à garder en dehors du code). La base
-s'adapte toute seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec
+```bash
+./update.sh
+```
+
+Le script sauvegarde la base (`sauvegarde-avant-mise-a-jour.dump`), récupère le code avec git, fait
+enregistrer les documents ouverts, reconstruit et relance. La base et les fichiers sont conservés ;
+la base s'adapte toute seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec
 l'ancienne version.
+
+L'avis et le script supposent une installation faite avec `git clone`. Avec une copie de l'archive,
+remplacer le dossier par un clone et y remettre le fichier `.env`.
 
 ## En cas de problème
 

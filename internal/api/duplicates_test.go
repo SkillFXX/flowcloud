@@ -57,9 +57,11 @@ func TestDuplicatePhotoAndSettings(t *testing.T) {
 
 	// Réglages : réservés à l'administrateur.
 	bob.want(403, "GET", "/api/settings", nil)
-	bob.want(403, "PUT", "/api/settings", map[string]any{"workers": 2, "threads": 1})
-	admin.want(400, "PUT", "/api/settings", map[string]any{"workers": 0, "threads": 1})
-	admin.want(204, "PUT", "/api/settings", map[string]any{"workers": 2, "threads": 1, "transcode": false, "content": true})
+	bob.want(403, "PUT", "/api/settings", map[string]any{"workers": 2, "threads": 1, "documents": 1, "languages": "fra"})
+	admin.want(400, "PUT", "/api/settings", map[string]any{"workers": 0, "threads": 1, "documents": 1, "languages": "fra"})
+	admin.want(400, "PUT", "/api/settings", map[string]any{"workers": 1, "threads": 1, "documents": 1, "languages": "fra+xyz"})
+	admin.want(204, "PUT", "/api/settings", map[string]any{"workers": 2, "threads": 1, "documents": 2, "languages": "fra+deu",
+		"transcode": false, "content": true})
 	if out := admin.want(200, "GET", "/api/settings", nil); !strings.Contains(out, `"workers":2`) || !strings.Contains(out, `"transcode":false`) {
 		t.Errorf("réglages : %s", out)
 	}

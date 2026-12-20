@@ -21,7 +21,12 @@ func TestSearch(t *testing.T) {
 	var calls atomic.Int32
 	tika := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		io.Copy(w, r.Body)
+		f, _, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		io.Copy(w, f)
 	}))
 	defer tika.Close()
 	var x *index.Indexer

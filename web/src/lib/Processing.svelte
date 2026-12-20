@@ -1,11 +1,27 @@
 <script>
 	// Traitement en arrière-plan : ce qui attend, et la part du processeur qu'il peut prendre.
 	import { onMount } from 'svelte';
+	import { RefreshCw } from '@lucide/svelte';
 	import { api } from './api.js';
 
 	let settings = $state(null);
 	let queue = $state(null);
 	let message = $state({ text: '', error: false });
+
+	const languages = { fra: 'Français', eng: 'Anglais', deu: 'Allemand', spa: 'Espagnol', ita: 'Italien', jpn: 'Japonais' };
+	const chosen = $derived(settings?.languages.split('+') ?? []);
+	const toggle = (code, on) =>
+		(settings.languages = Object.keys(languages).filter((l) => (l === code ? on : chosen.includes(l))).join('+'));
+
+	async function reindex() {
+		if (!confirm('Refaire l’analyse de tous les documents ? Cela peut prendre longtemps.')) return;
+		try {
+			await api('POST', '/reindex');
+			message = { text: 'Les documents sont de nouveau dans la file d’attente.', error: false };
+		} catch (e) {
+			fail(e);
+		}
+	}
 
 	const fail = (e) => (message = { text: e.message, error: true });
 
@@ -25,9 +41,9 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { workers, threads, transcode, content } = settings;
+		const { cores, ...values } = settings;
 		try {
-			await api('PUT', '/settings', { workers, threads, transcode, content });
+			await api('PUT', '/settings', values);
 			message = { text: 'Réglages enregistrés. Ils valent pour les prochains traitements.', error: false };
 		} catch (e) {
 			fail(e);
@@ -45,8 +61,8 @@
 	</dl>
 {/if}
 {#if settings}
-	<h3>Traitement</h3>
 	<form onsubmit={save}>
+		<h3>Photos et vidéos</h3>
 		<label class="field">Photos traitées en même temps
 			<input type="number" min="1" max="16" required bind:value={settings.workers} />
 		</label>
@@ -57,8 +73,28 @@
 			</span>
 		</label>
 		<label><input type="checkbox" bind:checked={settings.transcode} /> Convertir les vidéos que le navigateur ne sait pas lire</label>
-		<label><input type="checkbox" bind:checked={settings.content} /> Lire le contenu des documents pour la recherche (texte et OCR)</label>
-		<p class="muted">Désactivés, ces traitements restent en attente : rien n’est perdu.</p>
+
+		<h3>Recherche dans les documents</h3>
+		<label><input type="checkbox" bind:checked={settings.content} /> Lire le contenu des documents</label>
+		<label><input type="checkbox" bind:checked={settings.ocr} disabled={!settings.content} /> Reconnaître le texte des images et des PDF numérisés (OCR)</label>
+		<fieldset disabled={!settings.content || !settings.ocr}>
+			<legend>Langues de l’OCR</legend>
+			{#each Object.entries(languages) as [code, name]}
+				<label><input type="checkbox" checked={chosen.includes(code)} onchange={(e) => toggle(code, e.currentTarget.checked)} /> {name}</label>
+			{/each}
+		</fieldset>
+		<label class="field">Documents analysés en même temps
+			<select bind:value={settings.documents} disabled={!settings.content}>
+				<option value={1}>1 (un cœur, environ 400 Mo de mémoire)</option>
+				<option value={2}>2 (deux cœurs, environ 900 Mo)</option>
+			</select>
+		</label>
+		<button type="button" onclick={reindex}><RefreshCw size={17} />Réanalyser tous les documents</button>
+
+		<h3>Mises à jour</h3>
+		<label><input type="checkbox" bind:checked={settings.updateCheck} /> Me prévenir des mises à jour (interroge GitHub toutes les six heures)</label>
+
+		<p class="muted">Les traitements désactivés restent en attente : rien n’est perdu.</p>
 		<button class="primary">Enregistrer</button>
 	</form>
 {/if}
@@ -75,6 +111,21 @@
 	.field span {
 		font-weight: 400;
 		font-size: 0.85rem;
+	}
+	fieldset {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem 1.2rem;
+		width: 100%;
+		margin: 0;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+	}
+	fieldset:disabled {
+		opacity: 0.5;
+	}
+	h3 {
+		margin: 0.6rem 0 0;
 	}
 	form {
 		display: flex;

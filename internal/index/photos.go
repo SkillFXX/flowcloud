@@ -9,10 +9,8 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -216,39 +214,15 @@ func FileHash(file string) (string, error) {
 
 // processLoop mène jusqu'à « workers » traitements de front.
 func (x *Indexer) processLoop(ctx context.Context) {
-	busy := map[int64]bool{}
-	done := make(chan int64)
-	for {
-		settings, err := x.LoadSettings(ctx)
-		for err == nil && len(busy) < settings.Workers {
-			var rowID int64
-			if rowID, err = x.nextMedia(ctx, settings.Transcode, slices.Collect(maps.Keys(busy))); rowID == 0 {
-				break
-			}
-			busy[rowID] = true
-			go func() {
-				if err := x.ProcessOne(ctx, rowID); err != nil && ctx.Err() == nil {
-					log.Print("photos : ", err)
-					select { // ne pas reprendre aussitôt un élément qui échoue
-					case <-ctx.Done():
-					case <-time.After(30 * time.Second):
-					}
-				}
-				select {
-				case done <- rowID:
-				case <-ctx.Done():
-				}
-			}()
-		}
-		if err != nil && ctx.Err() == nil {
-			log.Print("photos : ", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case rowID := <-done:
-			delete(busy, rowID)
-		case <-time.After(2 * time.Second):
-		}
-	}
+	var settings Settings
+	dispatch(ctx, "photos",
+		func() (n int, err error) {
+			settings, err = x.LoadSettings(ctx)
+			return settings.Workers, err
+		},
+		func(busy []int64) (int64, bool, error) {
+			rowID, err := x.nextMedia(ctx, settings.Transcode, busy)
+			return rowID, rowID != 0, err
+		},
+		func(rowID int64) error { return x.ProcessOne(ctx, rowID) })
 }

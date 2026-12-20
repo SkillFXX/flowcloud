@@ -1,5 +1,6 @@
 <script>
 	import Transfers from '#lib/Transfers.svelte';
+	import UpdateNotice from '#lib/UpdateNotice.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -185,6 +186,7 @@
 					<span class="muted">{formatSize(disk.used)} sur {formatSize(disk.total)}</span>
 				</div>
 			{/if}
+			{#if status.user.admin}<UpdateNotice />{/if}
 		</aside>
 
 		<div class="column">

@@ -3,16 +3,20 @@ package index
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -43,13 +47,14 @@ type Indexer struct {
 	Store *storage.Store
 	Tika  string // vide = pas d'extraction de contenu
 
-	kick chan struct{}
+	kick    chan struct{}
+	failing sync.Mutex
 	// fails compte les échecs d'un fichier alors que Tika répond : il en est la cause.
-	fails map[string]int
+	fails map[fileKey]int
 }
 
 func New(db *pgxpool.Pool, store *storage.Store, tika string) *Indexer {
-	return &Indexer{DB: db, Store: store, Tika: strings.TrimRight(tika, "/"), kick: make(chan struct{}, 1), fails: map[string]int{}}
+	return &Indexer{DB: db, Store: store, Tika: strings.TrimRight(tika, "/"), kick: make(chan struct{}, 1), fails: map[fileKey]int{}}
 }
 
 // Kick demande un rescan prochain, sans attendre.
@@ -217,29 +222,43 @@ func (x *Indexer) scanSpace(ctx context.Context, space int64, root string) error
 	})
 }
 
+// fileKey désigne un document à analyser.
+type fileKey struct {
+	space int64
+	path  string
+}
+
 func (x *Indexer) extractLoop(ctx context.Context) {
 	if x.Tika == "" {
 		return
 	}
-	for {
-		settings, err := x.LoadSettings(ctx)
-		more := false
-		if err == nil && settings.Content {
-			more, err = x.ExtractNext(ctx)
-		}
-		wait := time.Duration(0)
-		if err != nil && ctx.Err() == nil {
-			log.Print("extraction : ", err)
-			wait = 30 * time.Second
-		} else if !more {
-			wait = 3 * time.Second
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
+	var settings Settings
+	dispatch(ctx, "extraction",
+		func() (n int, err error) {
+			settings, err = x.LoadSettings(ctx)
+			if !settings.Content {
+				return 0, err
+			}
+			return settings.Documents, err
+		},
+		func(busy []fileKey) (fileKey, bool, error) { return x.nextFile(ctx, busy) },
+		func(key fileKey) error { return x.extractOne(ctx, key, settings) })
+}
+
+// nextFile choisit le prochain document hors de ceux en cours, les plus petits d'abord.
+func (x *Indexer) nextFile(ctx context.Context, busy []fileKey) (key fileKey, found bool, err error) {
+	spaces, paths := make([]int64, len(busy)), make([]string, len(busy))
+	for i, k := range busy {
+		spaces[i], paths[i] = k.space, k.path
 	}
+	err = x.DB.QueryRow(ctx, `SELECT space_id, path FROM index_files i WHERE status = 'pending'
+		AND NOT EXISTS (SELECT 1 FROM unnest($1::bigint[], $2::text[]) AS b(space_id, path)
+			WHERE b.space_id = i.space_id AND b.path = i.path)
+		ORDER BY size LIMIT 1`, spaces, paths).Scan(&key.space, &key.path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return key, false, nil
+	}
+	return key, err == nil, err
 }
 
 // errUnavailable : Tika ne répond pas ; le fichier reste à analyser.
@@ -247,35 +266,45 @@ var errUnavailable = errors.New("service d'extraction indisponible")
 
 // ExtractNext analyse un fichier en attente. more est faux quand il n'y en a plus.
 func (x *Indexer) ExtractNext(ctx context.Context) (more bool, err error) {
-	var space int64
-	var p, dir string
-	var id identity
-	err = x.DB.QueryRow(ctx, `SELECT i.space_id, i.path, s.dir, i.inode, i.size, i.mtime FROM index_files i
-		JOIN spaces s ON s.id = i.space_id WHERE i.status = 'pending' ORDER BY i.size LIMIT 1`).
-		Scan(&space, &p, &dir, &id.inode, &id.size, &id.mtime)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
+	settings, err := x.LoadSettings(ctx)
 	if err != nil {
 		return false, err
+	}
+	key, found, err := x.nextFile(ctx, nil)
+	if !found {
+		return false, err
+	}
+	if err := x.extractOne(ctx, key, settings); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (x *Indexer) extractOne(ctx context.Context, key fileKey, settings Settings) error {
+	space, p := key.space, key.path
+	var dir string
+	var id identity
+	err := x.DB.QueryRow(ctx, `SELECT s.dir, i.inode, i.size, i.mtime FROM index_files i
+		JOIN spaces s ON s.id = i.space_id WHERE i.space_id = $1 AND i.path = $2`, space, p).
+		Scan(&dir, &id.inode, &id.size, &id.mtime)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // disparu entre-temps
+	}
+	if err != nil {
+		return err
 	}
 	text, status := "", "done"
 	full, err := storage.Resolve(x.Store.SpaceRoot("files", dir), p)
 	if err == nil {
-		text, err = x.extract(ctx, full)
+		text, err = x.extract(ctx, full, settings)
 	}
 	if ctx.Err() != nil {
-		return false, ctx.Err()
+		return ctx.Err()
 	}
 	if errors.Is(err, errUnavailable) {
-		if !x.alive(ctx) {
-			return false, err
+		if !x.alive(ctx) || x.countFailure(key) < 3 {
+			return err
 		}
-		key := fmt.Sprintf("%d/%s", space, p)
-		if x.fails[key]++; x.fails[key] < 3 {
-			return false, err
-		}
-		delete(x.fails, key)
 	}
 	if err != nil {
 		log.Printf("extraction de %q : %v", p, err)
@@ -290,7 +319,19 @@ func (x *Indexer) ExtractNext(ctx context.Context) (more bool, err error) {
 		log.Printf("indexation de %q : %v", p, err)
 		_, err = x.DB.Exec(ctx, `UPDATE index_files SET status = 'error' WHERE space_id = $1 AND path = $2`, space, p)
 	}
-	return true, err
+	return err
+}
+
+// countFailure compte les échecs d'un fichier alors que Tika répond ; au troisième, il est écarté.
+func (x *Indexer) countFailure(key fileKey) int {
+	x.failing.Lock()
+	defer x.failing.Unlock()
+	x.fails[key]++
+	n := x.fails[key]
+	if n >= 3 {
+		delete(x.fails, key)
+	}
+	return n
 }
 
 func (x *Indexer) alive(ctx context.Context) bool {
@@ -308,7 +349,63 @@ func (x *Indexer) alive(ctx context.Context) bool {
 	return res.StatusCode == http.StatusOK
 }
 
-func (x *Indexer) extract(ctx context.Context, full string) (string, error) {
+// extract demande le texte à Tika avec les réglages d'OCR du moment.
+func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	ocr := map[string]any{"skipOcr": true}
+	if settings.OCR {
+		ocr = map[string]any{"language": settings.Languages}
+	}
+	config, err := json.Marshal(map[string]any{"tesseract-ocr-parser": ocr})
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		return "", err
+	}
+	// Le fichier est transmis au fil de l'eau, sans tenir en mémoire.
+	body, pipe := io.Pipe()
+	form := multipart.NewWriter(pipe)
+	go func() {
+		defer f.Close()
+		part, err := form.CreateFormFile("file", "document")
+		if err == nil {
+			_, err = io.Copy(part, f)
+		}
+		if err == nil {
+			part, err = form.CreatePart(textproto.MIMEHeader{
+				"Content-Disposition": {`form-data; name="config"`}, "Content-Type": {"application/json"}})
+		}
+		if err == nil {
+			_, err = part.Write(config)
+		}
+		if err == nil {
+			err = form.Close()
+		}
+		pipe.CloseWithError(err)
+	}()
+	defer body.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, x.Tika+"/tika/config/text", body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("%w : %v", errUnavailable, err)
+	}
+	defer res.Body.Close()
+	// Tika pas encore relancé avec sa nouvelle configuration : sans les réglages.
+	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusNotFound {
+		log.Print("Tika refuse les réglages : relancez-le pour prendre en compte tika-config.json")
+		return x.extractPlain(ctx, full)
+	}
+	return readText(res)
+}
+
+func (x *Indexer) extractPlain(ctx context.Context, full string) (string, error) {
 	f, err := os.Open(full)
 	if err != nil {
 		return "", err
@@ -318,8 +415,6 @@ func (x *Indexer) extract(ctx context.Context, full string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, x.Tika+"/tika/text", io.NopCloser(f))
 	if err != nil {
 		return "", err
@@ -330,6 +425,10 @@ func (x *Indexer) extract(ctx context.Context, full string) (string, error) {
 		return "", fmt.Errorf("%w : %v", errUnavailable, err)
 	}
 	defer res.Body.Close()
+	return readText(res)
+}
+
+func readText(res *http.Response) (string, error) {
 	switch {
 	case res.StatusCode == http.StatusNoContent:
 		return "", nil

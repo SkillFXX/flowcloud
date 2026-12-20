@@ -29,6 +29,8 @@ import (
 const (
 	rescanEvery = 10 * time.Minute // rattrape les changements faits hors de l'application
 	maxFileSize = 200 << 20        // au-delà, seul le nom est indexé
+	// Tika refuse au-delà de 50 Mo l'envoi qui porte les réglages.
+	maxWithSettings = 45 << 20
 	// Un tsvector PostgreSQL est limité à 1 Mo : on garde le début des très longs textes.
 	maxText = 400_000
 )
@@ -353,6 +355,18 @@ func (x *Indexer) alive(ctx context.Context) bool {
 func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
+	info, err := os.Stat(full)
+	if err != nil {
+		return "", err
+	}
+	// Tika refuse un fichier vide : il n'y a simplement rien à indexer.
+	if info.Size() == 0 {
+		return "", nil
+	}
+	// Les gros fichiers partent sans réglages : OCR et langues de tika-config.json.
+	if info.Size() > maxWithSettings {
+		return x.extractPlain(ctx, full)
+	}
 	ocr := map[string]any{"skipOcr": true}
 	if settings.OCR {
 		ocr = map[string]any{"language": settings.Languages}
@@ -401,6 +415,11 @@ func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (
 	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusNotFound {
 		log.Print("Tika refuse les réglages : relancez-le pour prendre en compte tika-config.json")
 		return x.extractPlain(ctx, full)
+	}
+	// L'OCR ne sait pas lire les GIF animés : on garde alors ce qui se lit sans lui.
+	if res.StatusCode == http.StatusUnprocessableEntity && settings.OCR && strings.EqualFold(path.Ext(full), ".gif") {
+		settings.OCR = false
+		return x.extract(ctx, full, settings)
 	}
 	return readText(res)
 }

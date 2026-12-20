@@ -220,3 +220,18 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS quota bigint NOT NULL DEFAULT 0;
 UPDATE users u SET email = '' WHERE email <> ''
     AND EXISTS (SELECT 1 FROM users v WHERE lower(v.email) = lower(u.email) AND v.id < u.id);
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (lower(email)) WHERE email <> '';
+
+-- Empreinte du fichier tel qu'il est arrivé : modifier ses informations le réécrit, mais renvoyer
+-- la photo d'origine doit rester reconnu comme un doublon.
+ALTER TABLE media ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS media_hash ON media (space_id, hash);
+
+-- Réglages du traitement en arrière-plan, une seule ligne. threads : 0 = la moitié des cœurs.
+CREATE TABLE IF NOT EXISTS settings (
+    one       boolean PRIMARY KEY DEFAULT true CHECK (one),
+    workers   int NOT NULL DEFAULT 1,
+    threads   int NOT NULL DEFAULT 0,
+    transcode boolean NOT NULL DEFAULT true,
+    content   boolean NOT NULL DEFAULT true
+);
+INSERT INTO settings DEFAULT VALUES ON CONFLICT DO NOTHING;

@@ -27,7 +27,7 @@ const maxAvatarSide = 1024
 
 type person struct {
 	Username string `json:"username"`
-	Name     string `json:"name"` // nom affiché, à défaut l'identifiant interne
+	Name     string `json:"name"`   // nom affiché, à défaut l'identifiant interne
 	Avatar   int64  `json:"avatar"` // version de la photo, 0 = aucune
 }
 

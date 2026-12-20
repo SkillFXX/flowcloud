@@ -156,6 +156,8 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/search", s.search)
 	auth("GET /api/search/status", s.searchStatus)
 	admin("POST /api/rescan", s.rescan)
+	admin("GET /api/settings", s.getSettings)
+	admin("PUT /api/settings", s.setSettings)
 
 	auth("GET /api/spaces/{space}/timeline", s.timeline)
 	auth("GET /api/spaces/{space}/media", s.monthPhotos)

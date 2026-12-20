@@ -166,13 +166,24 @@ func TestPhotos(t *testing.T) {
 	if code, _ := alice.do("POST", "/api/spaces/2/uploads", nil, "Upload-Length", "3", "Upload-Metadata", meta("x.exe")); code != 400 {
 		t.Errorf("type refusé : %d", code)
 	}
-	_, loc := alice.do("POST", "/api/spaces/2/uploads", nil, "Upload-Length", fmt.Sprint(len(content)), "Upload-Metadata", meta("envoi.jpg"))
-	if code, out := alice.do("PATCH", loc, string(content), "Upload-Offset", "0"); code != 204 {
-		t.Fatalf("envoi : %d %s", code, out)
+	send := func(name string, content []byte) {
+		t.Helper()
+		_, loc := alice.do("POST", "/api/spaces/2/uploads", nil, "Upload-Length", fmt.Sprint(len(content)), "Upload-Metadata", meta(name))
+		if code, out := alice.do("PATCH", loc, string(content), "Upload-Offset", "0"); code != 204 {
+			t.Fatalf("envoi : %d %s", code, out)
+		}
 	}
+	// Déjà présente sous un autre nom : ignorée.
+	send("envoi.jpg", content)
+	if found, _ := filepath.Glob(filepath.Join(root, "*", "*", "envoi.jpg")); len(found) != 0 {
+		t.Errorf("doublon enregistré : %v", found)
+	}
+	// Un contenu différent, même d'un octet, est rangé à sa date.
+	send("envoi.jpg", append(content, 0))
 	if _, err := os.Stat(filepath.Join(root, "2019", "08", "envoi.jpg")); err != nil {
 		t.Error("l'envoi devait être rangé dans 2019/08")
 	}
+	os.Remove(filepath.Join(root, "2019", "08", "envoi.jpg"))
 
 	// Copie vers la photothèque Famille : l'original reste.
 	alice.want(201, "POST", "/api/galleries", map[string]any{"name": "Famille"})
@@ -198,8 +209,7 @@ func TestPhotos(t *testing.T) {
 	alice.want(204, "POST", fmt.Sprintf("/api/spaces/2/trash/%d/restore", trash[0].ID), nil)
 	process()
 	json.Unmarshal([]byte(alice.want(200, "GET", inAlbum, nil)), &list)
-	// L'envoi « envoi.jpg » a le même contenu : les deux copies apparaissent.
-	if len(list) != 2 {
+	if len(list) != 1 {
 		t.Errorf("album après restauration : %+v", list)
 	}
 }

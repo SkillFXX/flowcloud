@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -44,10 +46,16 @@ type Info struct {
 	Description   string
 }
 
+// Threads limite les cœurs de chaque outil (0 = sans limite).
+var Threads atomic.Int32
+
 func run(ctx context.Context, limit time.Duration, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if n := Threads.Load(); n > 0 && name == "vipsthumbnail" {
+		cmd.Env = append(os.Environ(), "VIPS_CONCURRENCY="+strconv.Itoa(int(n)))
+	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

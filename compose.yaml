@@ -60,8 +60,11 @@ services:
     command: ["-c", "/tika-config.json"]
     volumes: ["./tika-config.json:/tika-config.json:ro"]
     mem_limit: 1536m
+    cpus: ${TIKA_CPUS:-0} # 0 = sans limite
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx768m"
+      # Cœurs que l'OCR (Tesseract) peut prendre pour une page.
+      OMP_THREAD_LIMIT: ${OCR_THREADS:-1}
 
 volumes:
   db:

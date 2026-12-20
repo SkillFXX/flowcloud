@@ -6,6 +6,7 @@
 	import Modal from './Modal.svelte';
 	import Avatar from './Avatar.svelte';
 	import UserEditor from './UserEditor.svelte';
+	import Processing from './Processing.svelte';
 
 	let { me, onchange } = $props();
 	let tab = $state('users');
@@ -138,6 +139,7 @@
 {:else}
 	<p class="muted">Les fichiers déposés directement sur le disque sont détectés toutes les 10 minutes. Ce bouton le fait tout de suite.</p>
 	<button onclick={() => run(() => api('POST', '/rescan'), 'Rescan lancé.')}><RefreshCw size={17} />Rescanner les fichiers du disque</button>
+	<Processing />
 {/if}
 
 {#if edited}

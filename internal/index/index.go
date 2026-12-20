@@ -222,7 +222,11 @@ func (x *Indexer) extractLoop(ctx context.Context) {
 		return
 	}
 	for {
-		more, err := x.ExtractNext(ctx)
+		settings, err := x.LoadSettings(ctx)
+		more := false
+		if err == nil && settings.Content {
+			more, err = x.ExtractNext(ctx)
+		}
 		wait := time.Duration(0)
 		if err != nil && ctx.Err() == nil {
 			log.Print("extraction : ", err)

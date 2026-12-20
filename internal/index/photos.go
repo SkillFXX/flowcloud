@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,19 +113,25 @@ func (x *Indexer) cleanCache(space int64, keep map[string]bool) {
 	}
 }
 
-// ProcessNext traite une photo ou une vidéo en attente. Les miniatures passent avant les
-// conversions vidéo, qui sont longues.
+// ProcessNext traite une photo ou une vidéo en attente.
 func (x *Indexer) ProcessNext(ctx context.Context) (more bool, err error) {
-	var rowID int64
-	err = x.DB.QueryRow(ctx, `SELECT id FROM media WHERE status IN ('pending', 'transcode')
-		ORDER BY status, taken DESC LIMIT 1`).Scan(&rowID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
+	rowID, err := x.nextMedia(ctx, true, nil)
+	if rowID == 0 || err != nil {
 		return false, err
 	}
 	return true, x.ProcessOne(ctx, rowID)
+}
+
+// nextMedia choisit le prochain élément hors de ceux en cours, 0 s'il n'y en a pas. Les
+// miniatures passent avant les conversions vidéo, qui sont longues.
+func (x *Indexer) nextMedia(ctx context.Context, transcode bool, busy []int64) (int64, error) {
+	var rowID int64
+	err := x.DB.QueryRow(ctx, `SELECT id FROM media WHERE (status = 'pending' OR (status = 'transcode' AND $1))
+		AND NOT (id = ANY(coalesce($2, '{}'::bigint[]))) ORDER BY status, taken DESC LIMIT 1`, transcode, busy).Scan(&rowID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return rowID, err
 }
 
 // ProcessOne traite un élément donné sans attendre son tour.
@@ -160,7 +168,7 @@ func (x *Indexer) ProcessOne(ctx context.Context, rowID int64) error {
 	// L'empreinte d'abord : même un fichier illisible doit pouvoir aller dans un album.
 	var hash string
 	if err == nil {
-		hash, err = fileHash(full)
+		hash, err = FileHash(full)
 	}
 	var info media.Info
 	if err == nil {
@@ -192,7 +200,8 @@ func (x *Indexer) ProcessOne(ctx context.Context, rowID int64) error {
 	return err
 }
 
-func fileHash(file string) (string, error) {
+// FileHash est l'empreinte du contenu d'un fichier.
+func FileHash(file string) (string, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return "", err
@@ -205,20 +214,41 @@ func fileHash(file string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// processLoop mène jusqu'à « workers » traitements de front.
 func (x *Indexer) processLoop(ctx context.Context) {
+	busy := map[int64]bool{}
+	done := make(chan int64)
 	for {
-		more, err := x.ProcessNext(ctx)
-		wait := time.Duration(0)
+		settings, err := x.LoadSettings(ctx)
+		for err == nil && len(busy) < settings.Workers {
+			var rowID int64
+			if rowID, err = x.nextMedia(ctx, settings.Transcode, slices.Collect(maps.Keys(busy))); rowID == 0 {
+				break
+			}
+			busy[rowID] = true
+			go func() {
+				if err := x.ProcessOne(ctx, rowID); err != nil && ctx.Err() == nil {
+					log.Print("photos : ", err)
+					select { // ne pas reprendre aussitôt un élément qui échoue
+					case <-ctx.Done():
+					case <-time.After(30 * time.Second):
+					}
+				}
+				select {
+				case done <- rowID:
+				case <-ctx.Done():
+				}
+			}()
+		}
 		if err != nil && ctx.Err() == nil {
 			log.Print("photos : ", err)
-			wait = 30 * time.Second
-		} else if !more {
-			wait = 2 * time.Second
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case rowID := <-done:
+			delete(busy, rowID)
+		case <-time.After(2 * time.Second):
 		}
 	}
 }

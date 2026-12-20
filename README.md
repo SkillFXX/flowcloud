@@ -77,6 +77,16 @@ adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
 
 **Sans édition :** laisser `COMPOSE_PROFILES`, `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` vides.
 
+## Processeur et traitements
+
+Les traitements en arrière-plan attendent leur tour dans la base : un redémarrage ne perd rien.
+
+- Photos et vidéos : **Paramètres → Administration → Maintenance** règle le nombre traitées en même
+  temps, les cœurs par tâche (par défaut la moitié de ceux du serveur), la conversion des vidéos et
+  l'analyse des documents. On y voit aussi la file d'attente.
+- OCR : il tourne dans le conteneur `tika`, un document à la fois. `OCR_THREADS` (1 par défaut) et
+  `TIKA_CPUS` (0 = sans limite) dans `.env`, puis `docker compose up -d`.
+
 ## Sauvegarde
 
 Il faut **les deux** : le dossier des données et la base. Sans la base, les fichiers sont intacts

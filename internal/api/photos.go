@@ -167,8 +167,9 @@ func (s *Server) editInfo(w http.ResponseWriter, r *http.Request, u user) error 
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE media SET inode = $2, size = $3, mtime = $4, status = 'pending' WHERE id = $1`,
-		m.id, storage.Inode(after), after.Size(), after.ModTime().UnixNano()); err != nil {
+	if _, err := s.DB.Exec(r.Context(), `UPDATE media SET inode = $2, size = $3, mtime = $4, status = 'pending',
+		origin = CASE WHEN origin = '' THEN $5 ELSE origin END WHERE id = $1`,
+		m.id, storage.Inode(after), after.Size(), after.ModTime().UnixNano(), oldHash); err != nil {
 		return err
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3

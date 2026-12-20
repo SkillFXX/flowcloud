@@ -62,6 +62,10 @@ identifiants de code en anglais.
   Tout résultat est revérifié sur le disque avant d'être renvoyé.
 
 ## Photothèque
+- File d'attente dans PostgreSQL (colonnes `status`), pas de Redis. Réglages à chaud dans la table
+  `settings` (administration → Maintenance) ; l'OCR se limite par `OCR_THREADS` / `TIKA_CPUS`.
+- Un envoi déjà présent dans la photothèque est ignoré : `media.hash`, ou `media.origin` (empreinte
+  d'origine, gardée quand on modifie les informations).
 - Outils (ExifTool, libvips, FFmpeg) dans l'image `flowcloud-tools` (`Dockerfile.dev`) : `make run`
   et `make test` passent par elle.
 - Fichiers déposés à la main ou via le site (`AAAA/MM` selon la date de prise de vue), dans

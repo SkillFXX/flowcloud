@@ -23,11 +23,16 @@
 	async function act(method, url) {
 		error = '';
 		try {
-			await api(method, `/spaces/${space.id}/trash/${url}`);
+			await api(method, `/spaces/${space.id}/trash${url && `/${url}`}`);
 		} catch (e) {
 			error = e.message;
 		}
 		await refresh();
+	}
+
+	function empty() {
+		if (confirm(`Supprimer définitivement les ${items.length} élément(s) de la corbeille ? Cette action est irréversible.`))
+			act('DELETE', '');
 	}
 
 	function purge(item) {
@@ -36,7 +41,10 @@
 	}
 </script>
 
-<h2>Corbeille — {space.name}</h2>
+<header>
+	<h2>Corbeille — {space.name}</h2>
+	{#if items.length}<button class="danger" onclick={empty}><Trash2 size={17} />Vider la corbeille</button>{/if}
+</header>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <ul class="rows">
 	{#each items as item (item.id)}
@@ -53,6 +61,13 @@
 </ul>
 
 <style>
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+	}
 	.path {
 		flex: 1;
 		min-width: 8rem;

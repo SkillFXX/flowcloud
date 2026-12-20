@@ -126,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/spaces/{space}/trash", s.listTrash)
 	auth("POST /api/spaces/{space}/trash/{id}/restore", s.restore)
 	auth("DELETE /api/spaces/{space}/trash/{id}", s.purge)
+	auth("DELETE /api/spaces/{space}/trash", s.emptyTrash)
 
 	auth("POST /api/spaces/{space}/uploads", s.createUpload)
 	auth("HEAD /api/uploads/{id}", s.uploadOffset)

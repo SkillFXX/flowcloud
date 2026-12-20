@@ -1,3 +1,5 @@
+<p align="center"><img src="web/static/favicon.svg" width="96" alt="Logo de FlowCloud"></p>
+
 # FlowCloud
 
 Cloud personnel auto-hébergé pour la famille et les amis : fichiers, partages, édition de documents

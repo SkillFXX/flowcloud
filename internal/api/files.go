@@ -317,3 +317,30 @@ func (s *Server) purge(w http.ResponseWriter, r *http.Request, u user) error {
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
+
+// emptyTrash supprime définitivement tout ce que contient la corbeille de l'espace.
+func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request, u user) error {
+	sp, err := s.spaceFor(r, u, true)
+	if err != nil {
+		return err
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT id FROM trash WHERE space_id = $1`, sp.ID)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	// Un par un : après un échec, la base reste d'accord avec le disque.
+	for _, id := range ids {
+		if err := s.Store.Purge(id); err != nil {
+			return err
+		}
+		if _, err := s.DB.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id); err != nil {
+			return err
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

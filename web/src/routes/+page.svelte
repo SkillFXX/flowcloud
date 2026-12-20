@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import {
 		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings, Share2, Sun, Trash2,
-		UsersRound, House, KeyRound, X, EllipsisVertical, PinOff, Folder
+		UsersRound, House, KeyRound, X, EllipsisVertical, PinOff, Folder, Images
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { shell, pins, loadPins, togglePin } from '#lib/shell.svelte.js';
@@ -11,6 +11,8 @@
 	import Logo from '#lib/Logo.svelte';
 	import Menu from '#lib/Menu.svelte';
 	import Account from '#lib/Account.svelte';
+	import Modal from '#lib/Modal.svelte';
+	import GalleryShare from '#lib/GalleryShare.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
 	import Admin from '#lib/Admin.svelte';
@@ -27,6 +29,8 @@
 	let drawer = $state(false);
 	let menu = $state(null);
 	let account = $state(false);
+	let sharing = $state(null); // galerie dont la fenêtre de partage est ouverte
+	let creating = $state(null); // { name, error }
 	let theme = $state(document.documentElement.dataset.theme);
 	let searchInput = $state();
 
@@ -85,6 +89,19 @@
 		(view === 'files' || view === 'shared') && pins.list.find((p) => p.space === (params.get('space') ?? String(space?.id)) && p.path === path)
 	);
 
+	async function createGallery(event) {
+		event.preventDefault();
+		try {
+			const { id } = await api('POST', '/galleries', { name: creating.name });
+			creating = null;
+			await load();
+			navigate({ space: id });
+			sharing = spaces.find((s) => s.id === id);
+		} catch (e) {
+			creating.error = e.message;
+		}
+	}
+
 	function pinMenu(event, p) {
 		event.preventDefault();
 		menu = { x: event.clientX, y: event.clientY, items: [{ label: 'Retirer des épinglés', icon: PinOff, run: () => togglePin(p.space, p.path) }] };
@@ -140,15 +157,25 @@
 					{@render link(view === 'files' && space.id === s.id && !activePin, House, s.name, () => navigate({ space: s.id }))}
 				{/each}
 				{#each pins.list as p (p.id)}
-					<div class="pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
+					<div class="row pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
 						{@render link(activePin?.id === p.id, Folder, p.name, () => openPin(p))}
-						<button class="icon unpin" aria-label="Retirer {p.name} des épinglés" title="Retirer des épinglés" onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
+						<button class="icon reveal" aria-label="Retirer {p.name} des épinglés" title="Retirer des épinglés" onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
 					</div>
 				{/each}
 				<div class="group">Photos</div>
-				{#each spaces.filter((s) => s.kind === 'photos') as s}
+				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
 					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
 				{/each}
+				<div class="group">Galeries</div>
+				{#each spaces.filter((s) => s.gallery) as s (s.id)}
+					<div class="row" role="presentation" oncontextmenu={(e) => s.role === 'manager' && (e.preventDefault(), (sharing = s))}>
+						{@render link(view === 'files' && space.id === s.id, Images, s.name, () => navigate({ space: s.id }))}
+						{#if s.role === 'manager'}
+							<button class="icon reveal" aria-label="Partager {s.name}" title="Partager" onclick={() => (sharing = s)}><Share2 size={15} /></button>
+						{/if}
+					</div>
+				{/each}
+				{@render link(false, Plus, 'Nouvelle galerie', () => (creating = { name: '', error: '' }))}
 				<div class="group">Partages</div>
 				{@render link(view === 'shared', UsersRound, 'Partagés avec moi', () => navigate({ view: 'shared' }))}
 				{@render link(view === 'shares', Share2, 'Mes partages', () => navigate({ view: 'shares' }))}
@@ -231,7 +258,7 @@
 					<div class="panel"><Trash {space} /></div>
 				{:else if space.kind === 'photos'}
 					{#key space.id}
-						<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate}
+						<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate} onshare={() => (sharing = space)}
 							tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
 					{/key}
 				{:else}
@@ -242,6 +269,30 @@
 	</div>
 	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 	{#if account}<Account onclose={() => (account = false)} />{/if}
+	{#if sharing}
+		<GalleryShare
+			gallery={sharing}
+			onclose={() => (sharing = null)}
+			onchange={async () => {
+				await load();
+				sharing = spaces.find((s) => s.id === sharing.id);
+			}}
+			ondeleted={async () => {
+				await load();
+				goto('/');
+			}}
+		/>
+	{/if}
+	{#if creating}
+		<Modal title="Nouvelle galerie" onclose={() => (creating = null)}>
+			<form class="create" onsubmit={createGallery}>
+				<!-- svelte-ignore a11y_autofocus -->
+				<input type="text" aria-label="Nom" placeholder="Nom (Vacances, Famille…)" required maxlength="100" autofocus bind:value={creating.name} />
+				<button class="primary">Créer</button>
+			</form>
+			{#if creating.error}<p class="error">{creating.error}</p>{/if}
+		</Modal>
+	{/if}
 {/if}
 
 <style>
@@ -289,27 +340,37 @@
 		background: var(--accent-soft);
 		font-weight: 500;
 	}
-	.pinned {
+	.row {
 		display: flex;
 		align-items: center;
+	}
+	.pinned {
 		padding-left: 0.9rem;
 	}
-	.pinned :global(.entry) {
+	.row :global(.entry) {
 		flex: 1;
 		min-width: 0;
 	}
-	.unpin {
+	.reveal {
 		opacity: 0;
 		color: var(--muted);
 	}
-	.pinned:hover .unpin,
-	.unpin:focus-visible {
+	.row:hover .reveal,
+	.reveal:focus-visible {
 		opacity: 1;
 	}
 	@media (hover: none) {
-		.unpin {
+		.reveal {
 			opacity: 1;
 		}
+	}
+	.create {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.create input {
+		flex: 1;
+		min-width: 0;
 	}
 	.group {
 		font-size: 0.8rem;

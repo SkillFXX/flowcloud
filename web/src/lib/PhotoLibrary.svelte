@@ -1,11 +1,11 @@
 <script>
-	import { Calendar, FolderHeart, Map as MapIcon, ArrowLeft, Pencil, Trash2, Plus } from '@lucide/svelte';
+	import { Calendar, FolderHeart, Map as MapIcon, ArrowLeft, Pencil, Trash2, Plus, Share2 } from '@lucide/svelte';
 	import { api } from './api.js';
 	import Photos from './Photos.svelte';
 	import PhotoMap from './PhotoMap.svelte';
 	import Modal from './Modal.svelte';
 
-	let { space, spaces, admin, tab, albumId, navigate } = $props();
+	let { space, spaces, admin, tab, albumId, navigate, onshare } = $props();
 	let albums = $state(null);
 	let error = $state('');
 	let dialog = $state(null);
@@ -51,6 +51,13 @@
 		<button class={{ active: tab === 'timeline' }} onclick={() => go({})}><Calendar size={17} />Chronologie</button>
 		<button class={{ active: tab === 'albums' }} onclick={() => go({ tab: 'albums' })}><FolderHeart size={17} />Albums</button>
 		<button class={{ active: tab === 'map' }} onclick={() => go({ tab: 'map' })}><MapIcon size={17} />Carte</button>
+		{#if space.gallery}
+			{#if space.role === 'manager'}
+				<button class="share" onclick={onshare}><Share2 size={17} />Partager</button>
+			{:else}
+				<span class="muted owner">Galerie de {space.owner}{space.role === 'viewer' ? ' · lecture seule' : ''}</span>
+			{/if}
+		{/if}
 	</nav>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -117,6 +124,11 @@
 		flex-wrap: wrap;
 		gap: 0.4rem;
 		margin-bottom: 0.7rem;
+	}
+	.share,
+	.owner {
+		margin-left: auto;
+		align-self: center;
 	}
 	nav button {
 		border: 0;

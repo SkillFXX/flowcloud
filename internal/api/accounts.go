@@ -241,6 +241,8 @@ type space struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name"`
 	Personal bool   `json:"personal"`
+	Gallery  bool   `json:"gallery"`
+	Owner    string `json:"owner"` // auteur d'une galerie
 	Role     string `json:"role"`
 	dir      string
 }
@@ -253,7 +255,7 @@ func (s *Server) spaceFor(r *http.Request, u user, write bool) (space, error) {
 	if err != nil {
 		return sp, err
 	}
-	err = s.DB.QueryRow(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL, m.role, s.dir
+	err = s.DB.QueryRow(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL AND NOT s.gallery, m.role, s.dir
 		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`, id, u.ID).
 		Scan(&sp.ID, &sp.Kind, &sp.Name, &sp.Personal, &sp.Role, &sp.dir)
 	if err != nil {
@@ -266,9 +268,10 @@ func (s *Server) spaceFor(r *http.Request, u user, write bool) (space, error) {
 }
 
 func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL, m.role
+	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL AND NOT s.gallery, s.gallery,
+		CASE WHEN s.gallery THEN o.username ELSE '' END, m.role
 		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $1
-		ORDER BY (s.owner_id IS NULL), lower(s.name)`, u.ID)
+		LEFT JOIN users o ON o.id = s.owner_id ORDER BY s.gallery, lower(s.name)`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -276,7 +279,7 @@ func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) erro
 	out := []space{}
 	for rows.Next() {
 		var sp space
-		if err := rows.Scan(&sp.ID, &sp.Kind, &sp.Name, &sp.Personal, &sp.Role); err != nil {
+		if err := rows.Scan(&sp.ID, &sp.Kind, &sp.Name, &sp.Personal, &sp.Gallery, &sp.Owner, &sp.Role); err != nil {
 			return err
 		}
 		out = append(out, sp)

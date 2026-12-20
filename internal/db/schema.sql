@@ -119,7 +119,7 @@ CREATE INDEX IF NOT EXISTS media_timeline ON media (space_id, taken DESC, id);
 WITH new AS (
     INSERT INTO spaces (kind, name, dir, owner_id)
     SELECT 'photos', 'Mes photos', u.username, u.id FROM users u
-    WHERE NOT EXISTS (SELECT 1 FROM spaces s WHERE s.owner_id = u.id AND s.kind = 'photos')
+    WHERE NOT EXISTS (SELECT 1 FROM spaces s WHERE s.owner_id = u.id AND s.kind = 'photos' AND s.dir = u.username)
     RETURNING id, owner_id)
 INSERT INTO members SELECT id, owner_id, 'manager' FROM new;
 
@@ -144,8 +144,7 @@ ALTER TABLE media ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled boolean NOT NULL DEFAULT false;
 
--- Un groupe réunit des personnes ; il peut avoir un dossier partagé et une photothèque. Les
--- droits sur ces dossiers sont recopiés dans members à chaque changement du groupe.
+-- Un groupe est une liste de personnes, avec qui on partage.
 CREATE TABLE IF NOT EXISTS groups (
     id   bigserial PRIMARY KEY,
     name text NOT NULL UNIQUE
@@ -153,25 +152,22 @@ CREATE TABLE IF NOT EXISTS groups (
 CREATE TABLE IF NOT EXISTS group_members (
     group_id bigint NOT NULL REFERENCES groups ON DELETE CASCADE,
     user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
-    role     text NOT NULL CHECK (role IN ('viewer', 'editor', 'manager')),
     PRIMARY KEY (group_id, user_id)
 );
-ALTER TABLE spaces ADD COLUMN IF NOT EXISTS group_id bigint REFERENCES groups ON DELETE CASCADE;
+ALTER TABLE group_members DROP COLUMN IF EXISTS role;
 
--- Les anciens « espaces partagés » deviennent chacun un groupe, sans élargir aucun droit.
-DO $$
-DECLARE sp record; gid bigint; wanted text;
-BEGIN
-    FOR sp IN SELECT id, kind, name FROM spaces WHERE owner_id IS NULL AND group_id IS NULL ORDER BY kind, id LOOP
-        wanted := sp.name;
-        IF EXISTS (SELECT 1 FROM groups WHERE name = wanted) THEN
-            wanted := sp.name || CASE sp.kind WHEN 'photos' THEN ' (photos)' ELSE ' (fichiers)' END;
-        END IF;
-        INSERT INTO groups (name) VALUES (wanted) RETURNING id INTO gid;
-        UPDATE spaces SET group_id = gid WHERE id = sp.id;
-        INSERT INTO group_members SELECT gid, user_id, role FROM members WHERE space_id = sp.id;
-    END LOOP;
-END $$;
+-- Galerie : photothèque créée par owner_id, partagée avec des personnes ou des groupes. Les
+-- droits qui en résultent sont recopiés dans members.
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS gallery boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS gallery_shares (
+    space_id  bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    user_id   bigint REFERENCES users ON DELETE CASCADE,
+    group_id  bigint REFERENCES groups ON DELETE CASCADE,
+    can_write boolean NOT NULL,
+    CHECK (num_nonnulls(user_id, group_id) = 1),
+    UNIQUE (space_id, user_id),
+    UNIQUE (space_id, group_id)
+);
 
 -- Un partage vise une personne, un groupe ou un lien public.
 ALTER TABLE shares ADD COLUMN IF NOT EXISTS target_group bigint REFERENCES groups ON DELETE CASCADE;

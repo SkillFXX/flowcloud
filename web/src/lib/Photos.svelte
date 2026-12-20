@@ -230,7 +230,7 @@
 			<strong>{selected.size} sélectionné(s)</strong>
 			{#if selected.size}
 				{#if canWrite}<button onclick={() => (actions = 'album')}>Ajouter à un album</button>{/if}
-				<button onclick={() => (actions = 'transfer')}>Vers une photothèque…</button>
+				<button onclick={() => (actions = 'transfer')}>Copier ou déplacer…</button>
 				{#if canWrite && album}<button onclick={removeFromAlbum}>Retirer de l’album</button>{/if}
 				{#if canWrite}<button class="danger" onclick={trashSelected}>Corbeille</button>{/if}
 			{/if}

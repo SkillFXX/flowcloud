@@ -13,11 +13,13 @@ identifiants de code en anglais.
   droits, corbeille (plus tard : index de recherche, albums).
 - Un « espace » = un dossier racine + des membres. Deux types : `files` et `photos`,
   bien séparés dans l'interface. Le mot « espace » n'apparaît pas côté Photos.
+  Côté fichiers, chaque personne a son dossier ; il n'y a pas de dossiers d'équipe.
 - Un groupe est une liste de personnes (créée par l'administrateur), pas un propriétaire de
   dossiers : chacun partage autant de dossiers qu'il veut avec un groupe ou des personnes.
   Pas de dossier de groupe dans la barre latérale ; on y épingle les dossiers voulus (`pins`).
-- Photos : forme du partage à décider avec l'utilisateur. En attendant, galerie commune
-  facultative par groupe (`members` recopié depuis `group_members`).
+- Photos : « Mes photos » ne se partage jamais. On crée des galeries (`spaces.gallery`), partagées
+  par leur auteur avec des personnes ou des groupes, en lecture ou en ajout (`gallery_shares`,
+  recopié dans `members`). Les fichiers des photothèques n'ont pas de partage individuel.
 - Un compte se désactive, il ne se supprime pas.
 - L'historique (`activity`) suit les fichiers déplacés ; il ignore les changements faits sur le disque.
 - Pas de synchronisation téléphone ni de client mobile ; site responsive avec upload facile.
@@ -56,7 +58,7 @@ identifiants de code en anglais.
 - Date, position et description écrites dans le fichier (copie vérifiée puis remplacement).
   Pas de sidecar .xmp pour l'instant : avi, mkv, webm, mts, 3gp et gif ne sont pas modifiables.
 - Carte : Leaflet, fonds OpenStreetMap.
-- Restent à faire : partage d'albums ou de photos par lien, sidecars .xmp.
+- Restent à faire : partage de galeries ou d'albums par lien public, sidecars .xmp.
 
 ## Feuille de route
 1. Comptes, espaces, explorateur, upload, corbeille

@@ -253,6 +253,9 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 	if err != nil {
 		return err
 	}
+	if sp.Kind == "photos" {
+		return fail(http.StatusBadRequest, "les photos se partagent en créant une galerie")
+	}
 	p, err := storage.Clean(in.Path)
 	if err != nil || p == "" {
 		return errBadInput

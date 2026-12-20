@@ -44,7 +44,7 @@
 		});
 </script>
 
-<Modal title={type === 'album' ? 'Ajouter à un album' : 'Vers une autre photothèque'} {onclose}>
+<Modal title={type === 'album' ? 'Ajouter à un album' : 'Vers « Mes photos » ou une galerie'} {onclose}>
 	<div class="stack">
 		{#if type === 'album'}
 			{#each albums as a}<button onclick={() => add(a.id)}>{a.name}</button>{/each}
@@ -59,7 +59,7 @@
 			{#each targets as t}
 				<button onclick={() => send(t.id)} disabled={!!progress && !error}>{move ? 'Déplacer' : 'Copier'} vers « {t.name} »</button>
 			{:else}
-				<p class="muted">Aucune autre photothèque. Un administrateur peut en créer une partagée.</p>
+				<p class="muted">Aucune galerie où ajouter. Créez-en une avec « Nouvelle galerie » dans la barre de gauche.</p>
 			{/each}
 			{#if progress && !error}<p class="muted">{progress}</p>{/if}
 		{/if}

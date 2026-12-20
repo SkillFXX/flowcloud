@@ -13,7 +13,6 @@
 	let dialog = $state(null);
 	let message = $state({ text: '', error: false });
 	const group = $derived(groups.find((g) => g.id === groupId) ?? groups[0]);
-	const roles = { viewer: 'Lecture', editor: 'Modification', manager: 'Responsable' };
 
 	async function load() {
 		[users, groups] = await Promise.all([api('GET', '/users'), api('GET', '/groups')]);
@@ -65,12 +64,10 @@
 		run(async () => (groupId = (await api('POST', '/groups', { name: dialog.name })).id), 'Groupe créé. Ajoutez-y des membres.');
 	}
 
-	const setMember = (username, role) => run(() => api('PUT', `/groups/${group.id}/members`, { username, role }));
-
-	const setFolder = (kind, enabled) => run(() => api('PUT', `/groups/${group.id}/folders`, { kind, enabled }));
+	const setMember = (username, remove = false) => run(() => api('PUT', `/groups/${group.id}/members`, { username, remove }));
 
 	function removeGroup() {
-		if (confirm(`Supprimer le groupe « ${group.name} » ? Les partages faits avec lui seront coupés.`))
+		if (confirm(`Supprimer le groupe « ${group.name} » ? Les dossiers et galeries partagés avec lui ne le seront plus.`))
 			run(() => api('DELETE', `/groups/${group.id}`), 'Groupe supprimé.');
 	}
 </script>
@@ -92,7 +89,7 @@
 				<strong class="grow">{user.username}{user.username === me ? ' (vous)' : ''}</strong>
 				{#if user.admin}<span class="badge">Administrateur</span>{/if}
 				{#if user.disabled}<span class="badge">Désactivé</span>{/if}
-				<span class="muted small">{groups.filter((g) => g.members.some((m) => m.username === user.username)).map((g) => g.name).join(', ')}</span>
+				<span class="muted small">{groups.filter((g) => g.members.includes(user.username)).map((g) => g.name).join(', ')}</span>
 				{#if user.username !== me}
 					<button class="icon" aria-label="Actions sur {user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
 				{:else}
@@ -102,7 +99,7 @@
 		{/each}
 	</ul>
 {:else if tab === 'groups'}
-	<p class="muted">Un groupe est une liste de personnes. Depuis vos fichiers, partagez avec lui autant de dossiers que vous voulez.</p>
+	<p class="muted">Un groupe est une liste de personnes. Chacun peut partager avec lui autant de dossiers et de galeries qu’il veut.</p>
 	<div class="chips">
 		{#each groups as g (g.id)}
 			<button class={{ active: group?.id === g.id }} onclick={() => (groupId = g.id)}><Users size={17} />{g.name}</button>
@@ -119,16 +116,11 @@
 
 			<h4>Membres</h4>
 			<ul class="rows">
-				{#each group.members as m (m.username)}
+				{#each group.members as name (name)}
 					<li>
-						<span class="avatar" aria-hidden="true">{m.username[0].toUpperCase()}</span>
-						<span class="grow">{m.username}</span>
-						{#if group.photos}
-							<select aria-label="Droits de {m.username} sur la photothèque" value={m.role} onchange={(e) => setMember(m.username, e.currentTarget.value)}>
-								{#each Object.entries(roles) as [value, label]}<option {value}>{label}</option>{/each}
-							</select>
-						{/if}
-						<button class="icon" aria-label="Retirer {m.username}" title="Retirer du groupe" onclick={() => setMember(m.username, '')}><X size={18} /></button>
+						<span class="avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
+						<span class="grow">{name}</span>
+						<button class="icon" aria-label="Retirer {name}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
 					</li>
 				{:else}
 					<li class="muted">Aucun membre pour le moment.</li>
@@ -137,15 +129,13 @@
 			<select
 				aria-label="Ajouter un membre"
 				onchange={(e) => {
-					if (e.currentTarget.value) setMember(e.currentTarget.value, 'editor');
+					if (e.currentTarget.value) setMember(e.currentTarget.value);
 					e.currentTarget.value = '';
 				}}
 			>
 				<option value="">+ Ajouter un membre…</option>
-				{#each users.filter((u) => !group.members.some((m) => m.username === u.username)) as u}<option>{u.username}</option>{/each}
+				{#each users.filter((u) => !group.members.includes(u.username)) as u}<option>{u.username}</option>{/each}
 			</select>
-			<h4>Photos</h4>
-			<label><input type="checkbox" checked={!!group.photos} onchange={(e) => setFolder('photos', e.currentTarget.checked)} /> Galerie photo commune au groupe</label>
 		</section>
 	{:else}
 		<p class="muted">Aucun groupe pour le moment.</p>

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,12 +26,37 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	bob.want(403, "POST", "/api/groups", map[string]any{"name": "Asso"})
 	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Asso"})
 	admin.want(409, "POST", "/api/groups", map[string]any{"name": "Asso"})
-	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "bob", "role": "editor"})
-	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": true})
-	// espaces : 1-2 admin, 3-4 bob, 5-6 carol, 7 = dossier du groupe
-	bob.want(200, "GET", "/api/spaces/7/files", nil)
-	carol.want(404, "GET", "/api/spaces/7/files", nil)
-	admin.want(404, "GET", "/api/spaces/7/files", nil) // administrateur, mais pas membre
+	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "bob"})
+
+	// Galeries : chacun crée les siennes, « Mes photos » ne se partage pas.
+	// espaces : 1-2 admin, 3-4 bob, 5-6 carol, puis les galeries
+	admin.want(400, "POST", "/api/spaces/2/shares", map[string]any{"path": "x"})
+	var created struct{ ID int64 }
+	json.Unmarshal([]byte(bob.want(201, "POST", "/api/galleries", map[string]any{"name": "Vacances"})), &created)
+	gallery := fmt.Sprintf("/api/galleries/%d", created.ID)
+	files := fmt.Sprintf("/api/spaces/%d/files", created.ID)
+	bob.want(201, "POST", "/api/galleries", map[string]any{"name": "Vacances"}) // même nom, autre dossier
+	carol.want(404, "GET", files, nil)
+	admin.want(404, "GET", files, nil) // administrateur, mais pas invité
+	carol.want(404, "PUT", gallery+"/shares", map[string]any{"username": "carol"})
+	bob.want(400, "PUT", gallery+"/shares", map[string]any{"username": "bob"})
+	bob.want(204, "PUT", gallery+"/shares", map[string]any{"username": "carol"})
+	carol.want(200, "GET", files, nil)
+	carol.want(403, "POST", fmt.Sprintf("/api/spaces/%d/folders", created.ID), map[string]any{"path": "a"})
+	bob.want(204, "PUT", gallery+"/shares", map[string]any{"username": "carol", "remove": true})
+	carol.want(404, "GET", files, nil)
+	// Partagée avec un groupe : l'accès suit la composition du groupe.
+	bob.want(204, "PUT", gallery+"/shares", map[string]any{"group": "Asso", "canWrite": true})
+	carol.want(404, "GET", files, nil)
+	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "carol"})
+	carol.want(201, "POST", fmt.Sprintf("/api/spaces/%d/folders", created.ID), map[string]any{"path": "a"})
+	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "carol", "remove": true})
+	carol.want(404, "GET", files, nil)
+	carol.want(404, "DELETE", gallery, nil)
+	os.WriteFile(filepath.Join(data, "photos", "Galerie - Vacances", "x.jpg"), []byte("x"), 0o640)
+	bob.want(409, "DELETE", gallery, nil)
+	bob.want(204, "PUT", gallery, map[string]any{"name": "Été"})
+	bob.want(200, "GET", gallery+"/shares", nil)
 
 	// Partage vers un groupe : suit la composition du groupe.
 	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Voisins"})
@@ -38,7 +64,7 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	admin.want(201, "POST", "/api/spaces/1/shares", map[string]any{"path": "Plans", "group": "Voisins"})
 	admin.want(409, "POST", "/api/spaces/1/shares", map[string]any{"path": "Plans", "group": "Voisins"})
 	carol.want(404, "GET", "/api/spaces/p1/files", nil)
-	admin.want(204, "PUT", "/api/groups/3/members", map[string]any{"username": "carol", "role": "viewer"})
+	admin.want(204, "PUT", "/api/groups/3/members", map[string]any{"username": "carol"})
 	carol.want(200, "GET", "/api/spaces/p1/files", nil)
 	if out := carol.want(200, "GET", "/api/shared-with-me", nil); !strings.Contains(out, "Plans") {
 		t.Errorf("partagé avec moi : %s", out)
@@ -106,10 +132,6 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	bob.want(404, "GET", "/api/spaces/1/zip?path=&name=note.txt", nil)
 	admin.want(400, "GET", "/api/spaces/1/zip?path=&name=..", nil)
 
-	// Un dossier de groupe non vide ne disparaît pas.
-	os.WriteFile(filepath.Join(data, "photos", "Équipe - Asso", "x.txt"), []byte("x"), 0o640)
-	admin.want(409, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": false})
-	admin.want(409, "DELETE", "/api/groups/1", nil)
 	admin.want(204, "DELETE", "/api/groups/3", nil)
 	carol.want(404, "GET", "/api/spaces/p1/files", nil)
 

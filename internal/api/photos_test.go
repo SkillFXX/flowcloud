@@ -175,14 +175,12 @@ func TestPhotos(t *testing.T) {
 	}
 
 	// Copie vers la photothèque Famille : l'original reste.
-	alice.want(201, "POST", "/api/groups", map[string]any{"name": "Famille"})
-	alice.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "alice", "role": "manager"})
-	alice.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": true})
+	alice.want(201, "POST", "/api/galleries", map[string]any{"name": "Famille"})
 	transfer := fmt.Sprintf("/api/media/%d/transfer", p.ID)
 	bob.want(404, "POST", transfer, map[string]any{"space": 5})
 	alice.want(400, "POST", transfer, map[string]any{"space": 1})
 	alice.want(204, "POST", transfer, map[string]any{"space": 5})
-	family := filepath.Join(data, "photos", "Équipe - Famille", "ailleurs.jpg")
+	family := filepath.Join(data, "photos", "Galerie - Famille", "ailleurs.jpg")
 	if a, b := fileContent(family), fileContent(moved); a == "" || a != b {
 		t.Error("la copie dans Famille est absente ou différente")
 	}

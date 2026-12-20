@@ -1,5 +1,6 @@
 <script>
 	import { api, formatDate } from './api.js';
+	import { display } from './people.svelte.js';
 	// share : partage renvoyé par l'API ; onchange recharge la liste.
 	let { share, manage = true, onchange, label = '' } = $props();
 	let editing = $state(false);
@@ -66,9 +67,9 @@
 	<div class="head">
 		<div>
 			{#if label}<div class="label">{label}</div>{/if}
-			<strong>{share.target ? (share.group ? `Groupe ${share.target}` : share.target) : 'Lien public'}</strong>
+			<strong>{share.target ? (share.group ? `Groupe ${share.target}` : display(share.target)) : 'Lien public'}</strong>
 			<div class="muted small">
-				{share.canWrite ? 'Modification' : 'Lecture'} · par {share.createdBy}
+				{share.canWrite ? 'Modification' : 'Lecture'} · par {display(share.createdBy)}
 				{#if share.hasPassword}· mot de passe{/if}
 				{#if share.expires}· jusqu’au {formatDate(new Date(share.expires).getTime() - 1000)}{/if}
 			</div>

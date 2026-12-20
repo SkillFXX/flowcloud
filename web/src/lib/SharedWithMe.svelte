@@ -2,6 +2,7 @@
 	import { Download, Pin, PinOff } from '@lucide/svelte';
 	import { findPin, togglePin } from './shell.svelte.js';
 	import FileIcon from './FileIcon.svelte';
+	import { display } from './people.svelte.js';
 	import { api, contentUrl, openFile } from './api.js';
 	let { items, navigate } = $props();
 
@@ -16,7 +17,7 @@
 	{#each items as item (item.id)}
 		<li>
 			<button class="link name" onclick={() => open(item)}><FileIcon name={item.name} dir={item.dir} />{item.name}</button>
-			<span class="muted">de {item.from} · {item.canWrite ? 'modification' : 'lecture'}</span>
+			<span class="muted">de {display(item.from)} · {item.canWrite ? 'modification' : 'lecture'}</span>
 			{#if item.dir}
 				{const pinned = $derived(!!findPin(`p${item.id}`, ''))}
 				<button onclick={() => togglePin(`p${item.id}`, '')}>

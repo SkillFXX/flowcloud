@@ -2,20 +2,20 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
-		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings, Share2, Sun, Trash2,
-		UsersRound, House, KeyRound, X, EllipsisVertical, PinOff, Folder, Images
+		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Sun, Trash2,
+		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Images
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { shell, pins, loadPins, togglePin } from '#lib/shell.svelte.js';
 	import Login from '#lib/Login.svelte';
 	import Logo from '#lib/Logo.svelte';
 	import Menu from '#lib/Menu.svelte';
-	import Account from '#lib/Account.svelte';
 	import Modal from '#lib/Modal.svelte';
 	import GalleryShare from '#lib/GalleryShare.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
-	import Admin from '#lib/Admin.svelte';
+	import Settings from '#lib/Settings.svelte';
+	import { display, loadPeople } from '#lib/people.svelte.js';
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
 	import Search from '#lib/Search.svelte';
@@ -28,7 +28,6 @@
 	let error = $state('');
 	let drawer = $state(false);
 	let menu = $state(null);
-	let account = $state(false);
 	let sharing = $state(null); // galerie dont la fenêtre de partage est ouverte
 	let creating = $state(null); // { name, error }
 	let theme = $state(document.documentElement.dataset.theme);
@@ -54,6 +53,7 @@
 				spaces = await api('GET', '/spaces');
 				disk = await api('GET', '/storage');
 				await loadPins();
+				await loadPeople();
 			}
 			error = '';
 		} catch (e) {
@@ -162,11 +162,10 @@
 						<button class="icon reveal" aria-label="Retirer {p.name} des épinglés" title="Retirer des épinglés" onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
 					</div>
 				{/each}
-				<div class="group">Photos</div>
+				<div class="group">Galeries</div>
 				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
 					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
 				{/each}
-				<div class="group">Galeries</div>
 				{#each spaces.filter((s) => s.gallery) as s (s.id)}
 					<div class="row" role="presentation" oncontextmenu={(e) => s.role === 'manager' && (e.preventDefault(), (sharing = s))}>
 						{@render link(view === 'files' && space.id === s.id, Images, s.name, () => navigate({ space: s.id }))}
@@ -223,25 +222,22 @@
 				<button class="icon" aria-label="Changer de thème" title="Thème clair ou sombre" onclick={toggleTheme}>
 					{#if theme === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
 				</button>
-				{#if status.user.admin}
-					<button class="icon" aria-label="Administration" title="Administration" onclick={() => navigate({ view: 'admin' })}><Settings size={20} /></button>
-				{/if}
+				<button class="icon" aria-label="Paramètres" title="Paramètres" onclick={() => navigate({ view: 'settings' })}><Settings2 size={20} /></button>
 				<button
 					class="avatar"
-					aria-label="Compte {status.user.username}"
+					aria-label="Compte {display(status.user.username)}"
 					onclick={(e) =>
 						below(e, [
-							{ label: 'Changer mon mot de passe', icon: KeyRound, run: () => (account = true) },
-							{ label: `Se déconnecter (${status.user.username})`, icon: LogOut, run: logout }
-						])}
-					>{status.user.username[0].toUpperCase()}</button
+							{ label: 'Paramètres', icon: Settings2, run: () => navigate({ view: 'settings' }) },
+							{ label: `Se déconnecter (${display(status.user.username)})`, icon: LogOut, run: logout }
+						])}>{display(status.user.username)[0].toUpperCase()}</button
 				>
 			</header>
 			<main>
 				{#if view === 'search' && q}
 					<div class="panel"><Search {q} admin={status.user.admin} {navigate} /></div>
-				{:else if view === 'admin' && status.user.admin}
-					<div class="panel"><Admin me={status.user.username} onchange={load} /></div>
+				{:else if view === 'settings'}
+					<div class="panel"><Settings user={status.user} tab={params.get('tab')} {navigate} onchange={load} /></div>
 				{:else if view === 'shares'}
 					<div class="panel"><MyShares /></div>
 				{:else if view === 'shared' && incoming?.dir}
@@ -249,6 +245,7 @@
 						<Explorer
 							space={{ id: `p${incoming.id}`, name: incoming.name, role: incoming.canWrite ? 'editor' : 'viewer', shared: true }}
 							{path}
+							me={status.user.username}
 							navigate={(to) => navigate({ view: 'shared', space: `p${incoming.id}`, ...to })}
 						/>
 					{/key}
@@ -262,16 +259,16 @@
 							tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
 					{/key}
 				{:else}
-					<Explorer {space} {path} {navigate} />
+					<Explorer {space} {path} {navigate} me={status.user.username} />
 				{/if}
 			</main>
 		</div>
 	</div>
 	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
-	{#if account}<Account onclose={() => (account = false)} />{/if}
 	{#if sharing}
 		<GalleryShare
 			gallery={sharing}
+			me={status.user.username}
 			onclose={() => (sharing = null)}
 			onchange={async () => {
 				await load();

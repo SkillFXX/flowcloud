@@ -11,7 +11,7 @@
 	import SharePanel from './SharePanel.svelte';
 	import Details from './Details.svelte';
 
-	let { space, path, navigate } = $props();
+	let { space, path, me, navigate } = $props();
 	let entries = $state([]);
 	let selected = $state([]);
 	let error = $state('');
@@ -502,7 +502,7 @@
 	</Modal>
 {:else if dialog?.type === 'share'}
 	<Modal title={`Partages de « ${dialog.entry.name} »`} onclose={() => (dialog = null)}>
-		<SharePanel {space} path={join(path, dialog.entry.name)} onchange={refresh} />
+		<SharePanel {space} {me} path={join(path, dialog.entry.name)} onchange={refresh} />
 	</Modal>
 {:else if dialog?.type === 'move'}
 	<Modal title="Déplacer vers…" onclose={() => (dialog = null)}>

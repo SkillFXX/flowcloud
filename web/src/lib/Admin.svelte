@@ -1,6 +1,7 @@
 <script>
 	import { EllipsisVertical, KeyRound, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2, UserCheck, UserPlus, UserX, Users, X } from '@lucide/svelte';
 	import { api } from './api.js';
+	import { display, loadPeople } from './people.svelte.js';
 	import Menu from './Menu.svelte';
 	import Modal from './Modal.svelte';
 
@@ -15,7 +16,7 @@
 	const group = $derived(groups.find((g) => g.id === groupId) ?? groups[0]);
 
 	async function load() {
-		[users, groups] = await Promise.all([api('GET', '/users'), api('GET', '/groups')]);
+		[users, groups] = await Promise.all([api('GET', '/users'), api('GET', '/groups'), loadPeople()]);
 	}
 
 	async function run(action, ok = '') {
@@ -72,7 +73,6 @@
 	}
 </script>
 
-<h2>Administration</h2>
 <nav aria-label="Rubriques">
 	<button class={{ active: tab === 'users' }} onclick={() => (tab = 'users')}>Utilisateurs</button>
 	<button class={{ active: tab === 'groups' }} onclick={() => (tab = 'groups')}>Groupes</button>
@@ -86,7 +86,10 @@
 		{#each users as user (user.id)}
 			<li class={{ off: user.disabled }}>
 				<span class="avatar" aria-hidden="true">{user.username[0].toUpperCase()}</span>
-				<strong class="grow">{user.username}{user.username === me ? ' (vous)' : ''}</strong>
+				<span class="grow">
+					<strong>{user.name || user.username}{user.username === me ? ' (vous)' : ''}</strong>
+					<span class="muted small">{[user.name ? user.username : '', user.email].filter(Boolean).join(' · ')}</span>
+				</span>
 				{#if user.admin}<span class="badge">Administrateur</span>{/if}
 				{#if user.disabled}<span class="badge">Désactivé</span>{/if}
 				<span class="muted small">{groups.filter((g) => g.members.includes(user.username)).map((g) => g.name).join(', ')}</span>
@@ -119,7 +122,7 @@
 				{#each group.members as name (name)}
 					<li>
 						<span class="avatar" aria-hidden="true">{name[0].toUpperCase()}</span>
-						<span class="grow">{name}</span>
+						<span class="grow">{display(name)}</span>
 						<button class="icon" aria-label="Retirer {name}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
 					</li>
 				{:else}
@@ -134,7 +137,7 @@
 				}}
 			>
 				<option value="">+ Ajouter un membre…</option>
-				{#each users.filter((u) => !group.members.includes(u.username)) as u}<option>{u.username}</option>{/each}
+				{#each users.filter((u) => !group.members.includes(u.username)) as u}<option value={u.username}>{display(u.username)}</option>{/each}
 			</select>
 		</section>
 	{:else}
@@ -232,6 +235,10 @@
 		padding: 0.1rem 0.6rem;
 		border-radius: 999px;
 		border: 1px solid var(--line);
+	}
+	.grow {
+		display: flex;
+		flex-direction: column;
 	}
 	.off .avatar,
 	.off strong {

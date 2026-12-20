@@ -103,7 +103,7 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
 		"editorConfig": map[string]any{
 			"mode": mode, "lang": "fr",
 			"callbackUrl": public + "/callback?key=" + key,
-			"user":        map[string]any{"id": strconv.FormatInt(u.ID, 10), "name": u.Username},
+			"user":        map[string]any{"id": strconv.FormatInt(u.ID, 10), "name": s.displayName(r.Context(), u.Username)},
 		},
 	}
 	signed, err := office.Sign(s.Office.Secret, config)

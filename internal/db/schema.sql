@@ -205,3 +205,7 @@ CREATE TABLE IF NOT EXISTS pins (
     share_id bigint REFERENCES shares ON DELETE CASCADE,
     path     text NOT NULL
 );
+
+-- Profil. L'e-mail n'est qu'une information : la connexion se fait par nom d'utilisateur.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT '';

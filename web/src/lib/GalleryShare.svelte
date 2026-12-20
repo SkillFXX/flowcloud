@@ -1,16 +1,16 @@
 <script>
 	// Partage, nom et suppression d'une galerie, réservés à son auteur.
-	import { Users, X } from '@lucide/svelte';
 	import { api } from './api.js';
+	import { directory, display, loadPeople } from './people.svelte.js';
+	import PeoplePicker from './PeoplePicker.svelte';
+	import AccessRow from './AccessRow.svelte';
 	import Modal from './Modal.svelte';
 
-	let { gallery, onclose, onchange, ondeleted } = $props();
+	let { gallery, me, onclose, onchange, ondeleted } = $props();
 	let shares = $state([]);
-	let users = $state([]);
 	let groups = $state([]);
 	// svelte-ignore state_referenced_locally
 	let name = $state(gallery.name);
-	let add = $state({ to: '', canWrite: true });
 	let error = $state('');
 
 	async function run(action) {
@@ -24,7 +24,8 @@
 	const load = async () => (shares = await api('GET', `/galleries/${gallery.id}/shares`));
 	run(async () => {
 		await load();
-		[users, groups] = await Promise.all([api('GET', '/usernames'), api('GET', '/groupnames')]);
+		await loadPeople();
+		groups = await api('GET', '/groupnames');
 	});
 
 	const set = (body) =>
@@ -33,13 +34,6 @@
 			await load();
 		});
 	const target = (s) => (s.group ? { group: s.target } : { username: s.target });
-
-	function share(event) {
-		event.preventDefault();
-		const value = add.to.slice(2);
-		set({ ...(add.to.startsWith('g:') ? { group: value } : { username: value }), canWrite: add.canWrite });
-		add = { to: '', canWrite: add.canWrite };
-	}
 
 	function rename(event) {
 		event.preventDefault();
@@ -61,37 +55,27 @@
 
 <Modal title={`Galerie « ${gallery.name} »`} {onclose}>
 	<div class="body">
-		<h3>Partagée avec</h3>
-		<ul class="rows">
+		<PeoplePicker
+			people={directory.people.filter((p) => p.username !== me)}
+			{groups}
+			exclude={shares.map((s) => `${s.group ? 'g' : 'u'}:${s.target}`)}
+			onpick={(found) => set({ ...found, canWrite: false })}
+		/>
+
+		<h3>Personnes et groupes avec accès</h3>
+		<ul>
 			{#each shares as s (s.group + s.target)}
-				<li>
-					<span class="grow">{#if s.group}<Users size={16} /> Groupe {/if}{s.target}</span>
-					<select aria-label="Droits de {s.target}" value={s.canWrite ? 'w' : 'r'} onchange={(e) => set({ ...target(s), canWrite: e.currentTarget.value === 'w' })}>
-						<option value="r">Voir seulement</option>
-						<option value="w">Ajouter et modifier</option>
-					</select>
-					<button class="icon" aria-label="Retirer {s.target}" title="Retirer" onclick={() => set({ ...target(s), remove: true })}><X size={18} /></button>
-				</li>
+				<AccessRow
+					name={s.group ? s.target : display(s.target)}
+					group={s.group}
+					canWrite={s.canWrite}
+					onright={(canWrite) => set({ ...target(s), canWrite })}
+					onremove={() => set({ ...target(s), remove: true })}
+				/>
 			{:else}
 				<li class="muted">Personne : vous êtes seul à la voir.</li>
 			{/each}
 		</ul>
-
-		<form onsubmit={share}>
-			<select aria-label="Avec qui" required bind:value={add.to}>
-				<option value="">Ajouter une personne ou un groupe…</option>
-				<optgroup label="Personnes">
-					{#each users as u}<option value="u:{u}">{u}</option>{/each}
-				</optgroup>
-				{#if groups.length}
-					<optgroup label="Groupes">
-						{#each groups as g}<option value="g:{g}">{g}</option>{/each}
-					</optgroup>
-				{/if}
-			</select>
-			<label><input type="checkbox" bind:checked={add.canWrite} /> Peut ajouter des photos</label>
-			<button class="primary">Partager</button>
-		</form>
 
 		<h3>Nom</h3>
 		<form onsubmit={rename}>
@@ -105,7 +89,13 @@
 </Modal>
 
 <style>
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
 	.body {
+		min-height: 24rem;
 		max-height: 70dvh;
 		overflow: auto;
 	}
@@ -115,10 +105,6 @@
 	}
 	h3:first-child {
 		margin-top: 0;
-	}
-	.grow {
-		flex: 1;
-		min-width: 6rem;
 	}
 	form {
 		display: flex;

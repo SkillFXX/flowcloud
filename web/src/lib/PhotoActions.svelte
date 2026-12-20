@@ -44,7 +44,7 @@
 		});
 </script>
 
-<Modal title={type === 'album' ? 'Ajouter à un album' : 'Vers « Mes photos » ou une galerie'} {onclose}>
+<Modal title={type === 'album' ? 'Ajouter à un album' : 'Vers une autre galerie'} {onclose}>
 	<div class="stack">
 		{#if type === 'album'}
 			{#each albums as a}<button onclick={() => add(a.id)}>{a.name}</button>{/each}

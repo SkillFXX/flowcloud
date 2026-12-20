@@ -203,7 +203,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin, disabled FROM users ORDER BY username`)
+	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin, disabled, display_name, email FROM users ORDER BY username`)
 	if err != nil {
 		return err
 	}
@@ -212,6 +212,8 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ user) error
 		Username string `json:"username"`
 		Admin    bool   `json:"admin"`
 		Disabled bool   `json:"disabled"`
+		Name     string `json:"name"`
+		Email    string `json:"email"`
 	}
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[account])
 	if err != nil {

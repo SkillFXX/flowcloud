@@ -135,6 +135,19 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	admin.want(204, "DELETE", "/api/groups/3", nil)
 	carol.want(404, "GET", "/api/spaces/p1/files", nil)
 
+	// Profil.
+	bob.want(400, "PUT", "/api/account", map[string]any{"email": "pas une adresse"})
+	bob.want(204, "PUT", "/api/account", map[string]any{"name": "Robert", "email": "bob@example.org"})
+	if out := carol.want(200, "GET", "/api/people", nil); !strings.Contains(out, `"Robert"`) || strings.Contains(out, "example.org") {
+		t.Errorf("annuaire : %s", out)
+	}
+	if out := carol.want(200, "GET", "/api/account", nil); strings.Contains(out, "Robert") {
+		t.Errorf("profil d'un autre : %s", out)
+	}
+	if out := admin.want(200, "GET", "/api/users", nil); !strings.Contains(out, "bob@example.org") {
+		t.Errorf("liste des comptes : %s", out)
+	}
+
 	// Mots de passe et désactivation.
 	bob.want(403, "PUT", "/api/users/3", map[string]any{"password": "autre-mot-de-passe"})
 	admin.want(400, "PUT", "/api/users/1", map[string]any{"admin": false})

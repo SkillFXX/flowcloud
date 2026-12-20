@@ -3,6 +3,7 @@
 	import { Share2, X } from '@lucide/svelte';
 	import { api, formatSize } from './api.js';
 	import FileIcon from './FileIcon.svelte';
+	import { display } from './people.svelte.js';
 
 	let { space, path, name, version, canShare, onshare, onclose } = $props();
 	let tab = $state('details');
@@ -82,7 +83,7 @@
 			{#if info.access.length}
 				<h3>Qui y a accès</h3>
 				<ul>
-					{#each info.access as m}<li><span>{m.username}</span><span class="muted">{roles[m.role]}</span></li>{/each}
+					{#each info.access as m}<li><span>{display(m.username)}</span><span class="muted">{roles[m.role]}</span></li>{/each}
 				</ul>
 			{/if}
 
@@ -91,7 +92,7 @@
 				<ul>
 					{#each shares as s (s.id)}
 						<li>
-							<span>{s.target ? (s.group ? `Groupe ${s.target}` : s.target) : 'Lien public'}{s.inherited ? ` (via « ${s.path} »)` : ''}</span>
+							<span>{s.target ? (s.group ? `Groupe ${s.target}` : display(s.target)) : 'Lien public'}{s.inherited ? ` (via « ${s.path} »)` : ''}</span>
 							<span class={{ muted: true, error: s.state !== 'active' }}>{s.state !== 'active' ? 'Inactif' : s.canWrite ? 'Modification' : 'Lecture'}</span>
 						</li>
 					{:else}
@@ -104,7 +105,7 @@
 			<ul class="activity">
 				{#each info.activity as e}
 					<li>
-						<span><b>{e.user || 'Quelqu’un'}</b> {sentence(e)}</span>
+						<span><b>{e.user ? display(e.user) : 'Quelqu’un'}</b> {sentence(e)}</span>
 						<span class="muted">{when(e.at)}</span>
 					</li>
 				{:else}

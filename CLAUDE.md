@@ -35,6 +35,10 @@ identifiants de code en anglais.
 - Inspirée de Cloudreve : barre latérale, bouton « Nouveau », cartes avec aperçu, thèmes sombre et clair.
 - Roboto (interface), Outfit (marque et titres), icônes Lucide, couleurs dans `web/src/app.css`.
   Logo : `web/static/favicon.svg`. Pas d'émojis comme icônes.
+- Barre latérale : « Mes fichiers » et les dossiers épinglés, puis « Galeries » (dont « Mes photos »).
+- La roue dentée ouvre « Paramètres » (mon compte ; administration en second onglet).
+- Partage : une barre de recherche (personne ou groupe), la liste des accès avec « Lire » ou
+  « Modifier », et le lien public à part. L'e-mail du profil est purement informatif.
 - Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour.
 
 ## OnlyOffice et exposition

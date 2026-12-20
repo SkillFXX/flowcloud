@@ -126,7 +126,9 @@ func (s *Server) Handler() http.Handler {
 	auth("HEAD /api/uploads/{id}", s.uploadOffset)
 	auth("PATCH /api/uploads/{id}", s.uploadChunk)
 
-	auth("GET /api/usernames", s.usernames)
+	auth("GET /api/people", s.people)
+	auth("GET /api/account", s.getProfile)
+	auth("PUT /api/account", s.setProfile)
 	auth("GET /api/spaces/{space}/shares", s.itemShares)
 	auth("POST /api/spaces/{space}/shares", s.createShare)
 	auth("GET /api/shares", s.myShares)

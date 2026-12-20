@@ -1,6 +1,7 @@
 <script>
 	import { Calendar, FolderHeart, Map as MapIcon, ArrowLeft, Pencil, Trash2, Plus, Share2 } from '@lucide/svelte';
 	import { api } from './api.js';
+	import { display } from './people.svelte.js';
 	import Photos from './Photos.svelte';
 	import PhotoMap from './PhotoMap.svelte';
 	import Modal from './Modal.svelte';
@@ -55,7 +56,7 @@
 			{#if space.role === 'manager'}
 				<button class="share" onclick={onshare}><Share2 size={17} />Partager</button>
 			{:else}
-				<span class="muted owner">Galerie de {space.owner}{space.role === 'viewer' ? ' · lecture seule' : ''}</span>
+				<span class="muted owner">Galerie de {display(space.owner)}{space.role === 'viewer' ? ' · lecture seule' : ''}</span>
 			{/if}
 		{/if}
 	</nav>

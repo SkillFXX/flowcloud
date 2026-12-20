@@ -160,18 +160,6 @@ func (s *Server) markShared(r *http.Request, l location, entries []storage.Entry
 	return nil
 }
 
-func (s *Server) usernames(w http.ResponseWriter, r *http.Request, u user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT username FROM users WHERE id <> $1 ORDER BY username`, u.ID)
-	if err != nil {
-		return err
-	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	return writeJSON(w, http.StatusOK, names)
-}
-
 // itemShares liste les partages qui exposent un élément : les siens et ceux des dossiers parents.
 func (s *Server) itemShares(w http.ResponseWriter, r *http.Request, u user) error {
 	sp, err := s.spaceFor(r, u, true)
@@ -497,7 +485,8 @@ func (s *Server) publicInfo(w http.ResponseWriter, r *http.Request) error {
 	if !s.unlocked(r, sh) {
 		return writeJSON(w, http.StatusOK, map[string]any{"locked": true})
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"locked": false, "name": path.Base(sh.Path), "dir": sh.Dir, "from": sh.CreatedBy})
+	return writeJSON(w, http.StatusOK, map[string]any{"locked": false, "name": path.Base(sh.Path), "dir": sh.Dir,
+		"from": s.displayName(r.Context(), sh.CreatedBy)})
 }
 
 func (s *Server) publicUnlock(w http.ResponseWriter, r *http.Request) error {

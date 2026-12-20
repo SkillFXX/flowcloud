@@ -113,11 +113,9 @@ textarea:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 }
-input[type='text'],
-input[type='password'],
-input[type='search'],
-input[type='date'],
-input[type='datetime-local'],
+/* Tous les champs de saisie, quel que soit leur type. :where garde la priorité basse, pour que les
+   composants puissent ajuster. */
+input:where(:not([type='checkbox'], [type='radio'], [type='file'])),
 select,
 textarea {
 	min-height: 2.6rem;

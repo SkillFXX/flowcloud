@@ -18,7 +18,11 @@ qui les entoure : comptes, groupes, partages, albums, corbeille, index de recher
 
 ## Installation
 
-Dans le dossier de FlowCloud :
+```bash
+git clone https://github.com/SkillFXX/flowcloud.git
+```
+
+Puis, dans le dossier `flowcloud` :
 
 ```bash
 cp .env.example .env
@@ -105,13 +109,13 @@ docker compose up -d --build
 ## Mise à jour
 
 1. Faire une sauvegarde.
-2. Mettre la nouvelle version dans un **nouveau dossier** et y copier `.env`.
+2. Récupérer la nouvelle version : `git pull` dans le dossier `flowcloud`.
 3. Fermer les documents ouverts, puis faire enregistrer OnlyOffice :
    `docker compose exec onlyoffice documentserver-prepare4shutdown.sh`.
-4. Depuis le nouveau dossier : `docker compose up -d --build`.
+4. `docker compose up -d --build`.
 
 La base et les fichiers sont conservés : la base appartient au projet Docker `flowcloud`, quel que
-soit le dossier, et les fichiers restent dans `DATA_DIR` (à garder en dehors du code). La base
+soit le dossier du code, et les fichiers restent dans `DATA_DIR` (à garder en dehors du code). La base
 s'adapte toute seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec
 l'ancienne version.
 

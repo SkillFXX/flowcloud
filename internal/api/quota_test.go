@@ -15,9 +15,9 @@ func TestQuotaAndProfile(t *testing.T) {
 	newClient, data := setupTest(t)
 	admin, bob := newClient(), newClient()
 	const pw = "test-password-123"
-	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": pw})
-	admin.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 
 	bob.want(403, "PUT", "/api/users/2/profile", map[string]any{"quota": 0})
 	os.WriteFile(filepath.Join(data, "files", "bob", "gros.bin"), make([]byte, 1000), 0o640)

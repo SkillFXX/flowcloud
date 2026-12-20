@@ -28,7 +28,7 @@ func names(t *testing.T, archive string) []string {
 func TestDocumentsAndZip(t *testing.T) {
 	newClient, data := setupTest(t)
 	alice, anon := newClient(), newClient()
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": "test-password-123"})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": "test-password-123"})
 	root := filepath.Join(data, "files", "alice")
 	os.MkdirAll(filepath.Join(root, "Été", "vide"), 0o750)
 	os.WriteFile(filepath.Join(root, "Été", "note.txt"), []byte("bonjour"), 0o640)

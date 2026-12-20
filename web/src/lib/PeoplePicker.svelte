@@ -13,7 +13,8 @@
 	const matches = $derived.by(() => {
 		const wanted = plain(text.trim());
 		return [
-			...people.map((p) => ({ key: `u:${p.username}`, name: p.name, detail: p.username })),
+			// L'identifiant n'est montré que pour départager deux personnes du même nom.
+			...people.map((p) => ({ key: `u:${p.username}`, username: p.username, name: p.name, detail: people.some((o) => o !== p && o.name === p.name) ? p.username : '' })),
 			...groups.map((g) => ({ key: `g:${g}`, name: g, detail: 'Groupe', group: true }))
 		].filter((m) => !exclude.includes(m.key) && (plain(m.name).includes(wanted) || plain(m.detail).includes(wanted))).slice(0, 8);
 	});
@@ -22,7 +23,7 @@
 		if (!match) return;
 		text = '';
 		open = false;
-		onpick(match.group ? { group: match.name } : { username: match.detail });
+		onpick(match.group ? { group: match.name } : { username: match.username });
 	}
 
 	function key(event) {
@@ -65,7 +66,7 @@
 				<!-- preventDefault : le champ garde le focus pendant le clic -->
 				<li role="option" aria-selected={i === index}>
 					<button type="button" onmousedown={(e) => e.preventDefault()} onclick={() => pick(m)}>
-						<Avatar username={m.detail} group={m.group} size={1.9} />
+						<Avatar username={m.username} group={m.group} size={1.9} />
 						<span class="name">{m.name}</span>
 						<span class="muted">{m.group ? m.detail : m.name === m.detail ? '' : m.detail}</span>
 					</button>

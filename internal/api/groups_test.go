@@ -13,11 +13,11 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	newClient, data := setupTest(t)
 	admin, bob, carol := newClient(), newClient(), newClient()
 	const pw = "test-password-123"
-	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": pw})
-	admin.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	admin.want(201, "POST", "/api/users", map[string]any{"username": "carol", "password": pw})
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "carol@test.fr", "password": pw})
 	login := func(c client, name, password string, code int) {
-		c.want(code, "POST", "/api/login", map[string]any{"username": name, "password": password})
+		c.want(code, "POST", "/api/login", map[string]any{"email": name + "@test.fr", "password": password})
 	}
 	login(bob, "bob", pw, 204)
 	login(carol, "carol", pw, 204)
@@ -137,14 +137,14 @@ func TestGroupsAccountsDetails(t *testing.T) {
 
 	// Profil.
 	bob.want(400, "PUT", "/api/account", map[string]any{"email": "pas une adresse"})
-	bob.want(204, "PUT", "/api/account", map[string]any{"name": "Robert", "email": "bob@example.org"})
-	if out := carol.want(200, "GET", "/api/people", nil); !strings.Contains(out, `"Robert"`) || strings.Contains(out, "example.org") {
+	bob.want(204, "PUT", "/api/account", map[string]any{"name": "Robert", "email": "bob@test.fr", "password": "test-password-123"})
+	if out := carol.want(200, "GET", "/api/people", nil); !strings.Contains(out, `"Robert"`) || strings.Contains(out, "test.fr") {
 		t.Errorf("annuaire : %s", out)
 	}
 	if out := carol.want(200, "GET", "/api/account", nil); strings.Contains(out, "Robert") {
 		t.Errorf("profil d'un autre : %s", out)
 	}
-	if out := admin.want(200, "GET", "/api/users", nil); !strings.Contains(out, "bob@example.org") {
+	if out := admin.want(200, "GET", "/api/users", nil); !strings.Contains(out, "bob@test.fr") {
 		t.Errorf("liste des comptes : %s", out)
 	}
 

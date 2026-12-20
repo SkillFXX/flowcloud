@@ -1,7 +1,7 @@
 <script>
 	import FileIcon from './FileIcon.svelte';
 	import { api, openFile } from './api.js';
-	let { q, admin, navigate } = $props();
+	let { q, navigate } = $props();
 	let results = $state(null);
 	let status = $state({ pending: 0, failed: 0 });
 	let error = $state('');
@@ -40,10 +40,6 @@
 		else openFile(r.space, r.path, r.name);
 	}
 
-	async function rescan() {
-		await api('POST', '/rescan');
-		setTimeout(load, 4000);
-	}
 </script>
 
 <h2>Résultats pour « {q} »</h2>
@@ -51,7 +47,6 @@
 	<p class="muted">{status.pending} fichier(s) encore en cours d’analyse. <button class="link" onclick={load}>Actualiser</button></p>
 {/if}
 {#if status.failed}<p class="muted">{status.failed} fichier(s) n’ont pas pu être lus : ils restent trouvables par leur nom.</p>{/if}
-{#if admin}<p><button onclick={rescan}>Rescanner les fichiers</button></p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if results?.length}

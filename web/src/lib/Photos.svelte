@@ -1,11 +1,13 @@
 <script>
-	import { api, upload } from './api.js';
+	import { untrack } from 'svelte';
+	import { api } from './api.js';
+	import { sendFiles } from './transfers.svelte.js';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { CheckSquare, ImagePlus, Play, RefreshCw, X } from '@lucide/svelte';
+	import { Check, CheckSquare, ImagePlus, Play, X } from '@lucide/svelte';
 	import Viewer from './Viewer.svelte';
 	import PhotoActions from './PhotoActions.svelte';
 
-	let { space, spaces, admin, album = null } = $props();
+	let { space, spaces, album = null } = $props();
 	let selecting = $state(false);
 	let actions = $state(null); // 'album' ou 'transfer'
 	const selected = new SvelteSet();
@@ -23,8 +25,8 @@
 	let scrollTop = $state(0);
 	let scroller = $state(null);
 	let open = $state(null); // rang de la photo affichée, toutes périodes confondues
-	let transfers = $state({ total: 0, done: 0, errors: [] });
-	const fetched = new Map(); // mois -> version de la liste chargée
+	const fetched = new Map(); // mois -> { version, done } de la liste demandée
+	let anchor = null; // rang du dernier élément coché, pour Maj+clic
 	let version = 0;
 	const canWrite = $derived(space.role !== 'viewer');
 
@@ -65,17 +67,21 @@
 		return s[0].toUpperCase() + s.slice(1);
 	};
 
-	async function loadMonth(month) {
-		if (fetched.get(month) === version) return;
-		fetched.set(month, version);
+	function loadMonth(month) {
+		const known = fetched.get(month);
+		if (known?.version === version) return known.done;
 		const id = space.id;
-		try {
-			const list = await api('GET', `/spaces/${id}/media?month=${month}&${filter}`);
-			if (id === space.id) items[month] = list;
-		} catch (e) {
-			fetched.delete(month);
-			error = e.message;
-		}
+		const done = api('GET', `/spaces/${id}/media?month=${month}&${filter}`).then(
+			(list) => {
+				if (id === space.id) items[month] = list;
+			},
+			(e) => {
+				fetched.delete(month);
+				error = e.message;
+			}
+		);
+		fetched.set(month, { version, done });
+		return done;
 	}
 	$effect(() => {
 		for (const s of visible) loadMonth(s.month);
@@ -104,18 +110,24 @@
 		fetched.clear();
 		loaded = false;
 		open = null;
-		let timer;
-		let stopped = false;
-		const poll = async () => {
-			await refresh();
-			if (!stopped) timer = setTimeout(poll, pending ? 3000 : 30000);
-		};
-		poll();
+		untrack(stopSelecting);
+		stopped = false;
+		untrack(poll);
 		return () => {
 			stopped = true;
 			clearTimeout(timer);
 		};
 	});
+
+	// Une seule vérification programmée à la fois ; rapprochée tant que des vignettes manquent.
+	let timer;
+	let stopped = false;
+	async function poll() {
+		clearTimeout(timer);
+		await refresh();
+		clearTimeout(timer);
+		if (!stopped) timer = setTimeout(poll, pending ? 1500 : 30000);
+	}
 
 	function jump(month) {
 		const s = sections.find((s) => s.month === month);
@@ -141,6 +153,7 @@
 	function stopSelecting() {
 		selecting = false;
 		selected.clear();
+		anchor = null;
 	}
 
 	// Après une modification : tout ce qui est affiché peut avoir changé de place.
@@ -176,39 +189,51 @@
 
 	const removeFromAlbum = () => forSelected((ids) => api('DELETE', `/albums/${album.id}/items`, { media: ids }));
 
-	function clicked(item, index) {
-		if (!selecting) open = index;
-		else if (item && !selected.delete(item.id)) selected.add(item.id);
+	function clicked(event, item, index) {
+		const range = event.shiftKey && anchor !== null;
+		if (!selecting && !event.shiftKey && !event.ctrlKey && !event.metaKey) return (open = index);
+		if (!item) return;
+		selecting = true;
+		if (range) return selectRange(Math.min(anchor, index), Math.max(anchor, index));
+		if (!selected.delete(item.id)) selected.add(item.id);
+		anchor = index;
 	}
 
-	async function picked(event) {
+	// Une plage peut couvrir des mois pas encore chargés.
+	async function selectRange(from, to) {
+		for (const s of sections.filter((s) => s.first <= to && s.first + s.count > from)) {
+			await loadMonth(s.month);
+			for (const item of (items[s.month] ?? []).slice(Math.max(0, from - s.first), to - s.first + 1)) selected.add(item.id);
+		}
+	}
+
+	const wholeMonth = (month) => !!items[month]?.length && items[month].every((i) => selected.has(i.id));
+
+	async function toggleMonth(month) {
+		selecting = true;
+		await loadMonth(month);
+		const all = wholeMonth(month);
+		for (const item of items[month] ?? []) {
+			if (all) selected.delete(item.id);
+			else selected.add(item.id);
+		}
+	}
+
+	function picked(event) {
 		const files = [...event.target.files];
 		event.target.value = '';
-		const id = space.id;
-		transfers.total += files.length;
-		for (const file of files) {
-			try {
-				await upload(id, '', file, () => {});
-				transfers.done++;
-			} catch (e) {
-				transfers.errors.push(`${file.name} : ${e.message}`);
-				transfers.done++;
-			}
-		}
-		await new Promise((r) => setTimeout(r, 3000)); // le temps du rescan
-		await refresh();
+		sendFiles(space.id, files.map((file) => ({ file, directory: '' })), soon);
 	}
 
-	async function rescan() {
-		await api('POST', '/rescan');
-		setTimeout(refresh, 3000);
+	// Le serveur relit le disque juste après un envoi : la vignette apparaît sans attendre.
+	function soon() {
+		if (stopped) return;
+		clearTimeout(timer);
+		timer = setTimeout(poll, 1200);
 	}
 
-	const busy = $derived(transfers.done < transfers.total);
 	const duration = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 </script>
-
-<svelte:window onbeforeunload={(e) => busy && e.preventDefault()} />
 
 <div class="photos">
 	<header>
@@ -223,11 +248,11 @@
 				{#each months as m}<option value={m.month}>{monthName(m.month)} ({m.count})</option>{/each}
 			</select>
 		{/if}
-		{#if admin && !album}<button onclick={rescan}><RefreshCw size={17} />Rescanner</button>{/if}
 	</header>
 	{#if selecting}
 		<div class="selection">
 			<strong>{selected.size} sélectionné(s)</strong>
+			<span class="muted hint">Maj+clic : toute une plage</span>
 			{#if selected.size}
 				{#if canWrite}<button onclick={() => (actions = 'album')}>Ajouter à un album</button>{/if}
 				<button onclick={() => (actions = 'transfer')}>Copier ou déplacer…</button>
@@ -236,11 +261,8 @@
 			{/if}
 		</div>
 	{/if}
-	{#if busy}<p class="muted">Envoi {transfers.done + 1} sur {transfers.total}… Gardez cette page ouverte.</p>{/if}
-	{#each transfers.errors as message}<p class="error">{message}</p>{/each}
-	{#if pending}<p class="muted">{pending} élément(s) en cours de traitement…</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	{#if loaded && !total && !pending}<p class="muted">Aucune photo pour le moment.</p>{/if}
+	{#if loaded && !total}<p class="muted">Aucune photo pour le moment.</p>{/if}
 
 	<div
 		class="scroller"
@@ -248,10 +270,16 @@
 		bind:clientWidth={width}
 		bind:clientHeight={height}
 		onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+		onmousedown={(e) => e.shiftKey && e.preventDefault()}
+		role="presentation"
 	>
 		<div class="canvas" style:height="{fullHeight}px">
 			{#each visible as s (s.month)}
-				<h3 style:top="{s.top}px">{monthName(s.month)}</h3>
+				<h3 style:top="{s.top}px">
+					<button class={{ month: true, on: wholeMonth(s.month) }} aria-pressed={wholeMonth(s.month)} title="Sélectionner tout le mois" onclick={() => toggleMonth(s.month)}>
+						<span class="tick"><Check size={13} /></span>{monthName(s.month)}
+					</button>
+				</h3>
 				{#each s.cells as i (i)}
 					{const item = $derived(items[s.month]?.[i])}
 					<button
@@ -262,11 +290,13 @@
 						style:height="{cell}px"
 						aria-label={item?.path ?? 'Chargement'}
 						aria-pressed={selecting ? selected.has(item?.id) : undefined}
-						onclick={() => clicked(item, s.first + i)}
+						onclick={(e) => clicked(e, item, s.first + i)}
 					>
-						{#if item}
-							<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-							{#if item.video}<span><Play size={11} fill="white" /> {duration(item.duration)}</span>{/if}
+						{#if !item || item.pending}
+							<i class="skeleton"></i>
+						{:else}
+							{#key item.v}<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/key}
+							{#if item.video}<span class="length"><Play size={11} fill="white" /> {duration(item.duration)}</span>{/if}
 						{/if}
 					</button>
 				{/each}
@@ -306,7 +336,7 @@
 	.scroller {
 		flex: 1;
 		min-height: 12rem;
-		overflow-y: scroll;
+		overflow: hidden scroll;
 	}
 	.canvas {
 		position: relative;
@@ -331,7 +361,7 @@
 		height: 100%;
 		object-fit: cover;
 	}
-	span {
+	.length {
 		position: absolute;
 		right: 4px;
 		bottom: 4px;
@@ -340,6 +370,34 @@
 		background: rgb(0 0 0 / 0.65);
 		color: white;
 		font-size: 0.75rem;
+	}
+	.month {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		border: 0;
+		background: none;
+		padding: 0;
+		font: inherit;
+	}
+	.tick {
+		display: grid;
+		place-items: center;
+		width: 1.15rem;
+		height: 1.15rem;
+		border: 1.5px solid var(--muted);
+		border-radius: 999px;
+		color: transparent;
+	}
+	.month.on .tick {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	@media (hover: none) {
+		.hint {
+			display: none;
+		}
 	}
 	.selection {
 		display: flex;

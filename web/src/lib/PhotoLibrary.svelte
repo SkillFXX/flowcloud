@@ -6,7 +6,7 @@
 	import PhotoMap from './PhotoMap.svelte';
 	import Modal from './Modal.svelte';
 
-	let { space, spaces, admin, tab, albumId, navigate, onshare } = $props();
+	let { space, spaces, tab, albumId, navigate, onshare } = $props();
 	let albums = $state(null);
 	let error = $state('');
 	let dialog = $state(null);
@@ -73,7 +73,7 @@
 					<button class="danger" onclick={remove}><Trash2 size={17} />Supprimer l’album</button>
 				{/if}
 			</div>
-			{#key album.id}<Photos {space} {spaces} {admin} {album} />{/key}
+			{#key album.id}<Photos {space} {spaces} {album} />{/key}
 		{/if}
 	{:else if tab === 'albums'}
 		{#if canWrite}<p><button class="primary" onclick={() => (dialog = { name: '' })}><Plus size={18} />Nouvel album</button></p>{/if}
@@ -89,7 +89,7 @@
 			{/each}
 		</div>
 	{:else}
-		<Photos {space} {spaces} {admin} />
+		<Photos {space} {spaces} />
 	{/if}
 </div>
 

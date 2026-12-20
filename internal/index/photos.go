@@ -74,7 +74,7 @@ func (x *Indexer) scanPhotos(ctx context.Context, space int64, root string) erro
 			}
 			video, _ := media.Kind(p)
 			// Date provisoire (heure locale), remplacée par celle des métadonnées.
-			taken := time.Unix(0, id.mtime)
+			taken := provisionalDate(p, time.Unix(0, id.mtime))
 			if _, err := tx.Exec(ctx, `INSERT INTO media (space_id, path, inode, size, mtime, video, taken)
 				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 				space, p, id.inode, id.size, id.mtime, video, taken); err != nil {
@@ -89,6 +89,16 @@ func (x *Indexer) scanPhotos(ctx context.Context, space int64, root string) erro
 	}
 	x.cleanCache(space, keep)
 	return nil
+}
+
+// provisionalDate : un fichier rangé dans AAAA/MM apparaît d'emblée dans ce mois-là.
+func provisionalDate(p string, modified time.Time) time.Time {
+	if len(p) > 8 {
+		if month, err := time.Parse("2006/01/", p[:8]); err == nil && month.Format("2006-01") != modified.Format("2006-01") {
+			return month
+		}
+	}
+	return modified
 }
 
 // cleanCache retire les miniatures dont le fichier d'origine n'existe plus sous cette forme.

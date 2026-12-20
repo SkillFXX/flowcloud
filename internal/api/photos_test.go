@@ -25,9 +25,9 @@ func TestPhotos(t *testing.T) {
 	newClient, data := setupTest(t, func(s *Server) { x = index.New(s.DB, s.Store, ""); s.Process = x.ProcessOne })
 	alice, bob := newClient(), newClient()
 	const pw = "test-password-123"
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
-	alice.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": pw})
+	alice.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 
 	run := func(name string, args ...string) {
 		t.Helper()

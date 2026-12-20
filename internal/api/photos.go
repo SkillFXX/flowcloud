@@ -43,7 +43,7 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error 
 		Count int    `json:"count"`
 	}
 	rows, err := s.DB.Query(r.Context(), `SELECT to_char(taken, 'YYYY-MM'), count(*) FROM media
-		WHERE space_id = $1 AND status <> 'pending'`+inAlbum+` GROUP BY 1 ORDER BY 1 DESC`, sp.ID, alb)
+		WHERE space_id = $1`+inAlbum+` GROUP BY 1 ORDER BY 1 DESC`, sp.ID, alb)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,8 @@ type photo struct {
 	Camera      string    `json:"camera"`
 	Description string    `json:"description"`
 	Writable    bool      `json:"writable"`
-	Version     string    `json:"v"` // change avec le contenu : sert à mettre en cache
+	Version     string    `json:"v"`       // change avec le contenu : sert à mettre en cache
+	Pending     bool      `json:"pending"` // vignette pas encore prête
 }
 
 func (s *Server) monthPhotos(w http.ResponseWriter, r *http.Request, u user) error {
@@ -89,7 +90,7 @@ func (s *Server) monthPhotos(w http.ResponseWriter, r *http.Request, u user) err
 		return err
 	}
 	rows, err := s.DB.Query(r.Context(), `SELECT `+photoColumns+` FROM media
-		WHERE space_id = $1 AND status <> 'pending' AND taken >= $3 AND taken < $4`+inAlbum+`
+		WHERE space_id = $1 AND taken >= $3 AND taken < $4`+inAlbum+`
 		ORDER BY taken DESC, id DESC`, sp.ID, alb, start, start.AddDate(0, 1, 0))
 	if err != nil {
 		return err
@@ -215,7 +216,7 @@ func (s *Server) geoPhotos(w http.ResponseWriter, r *http.Request, u user) error
 }
 
 const photoColumns = `id, path, video, taken, width, height, lat, lon, duration, camera,
-	description, false, to_hex(mtime) || '-' || to_hex(size) || '-' || status`
+	description, false, to_hex(mtime) || '-' || to_hex(size) || '-' || status, status = 'pending'`
 
 func writePhotos(w http.ResponseWriter, rows pgx.Rows) error {
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[photo])

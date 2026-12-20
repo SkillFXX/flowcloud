@@ -11,9 +11,9 @@ func TestUploadsReservationAndCleanup(t *testing.T) {
 	newClient, data := setupTest(t)
 	admin, bob := newClient(), newClient()
 	const pw = "test-password-123"
-	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": pw})
-	admin.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 	admin.want(204, "PUT", "/api/users/2/profile", map[string]any{"quota": 1000})
 	create := func(code int, size string) {
 		t.Helper()
@@ -39,7 +39,7 @@ func TestUploadsReservationAndCleanup(t *testing.T) {
 func TestPathErrorsAreNotInternal(t *testing.T) {
 	newClient, data := setupTest(t)
 	admin := newClient()
-	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": "test-password-123"})
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": "test-password-123"})
 	os.WriteFile(filepath.Join(data, "files", "admin", "f"), []byte("x"), 0o640)
 	admin.want(400, "POST", "/api/spaces/1/folders", map[string]any{"path": "f/sous"})
 }

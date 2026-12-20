@@ -24,9 +24,9 @@ func TestOffice(t *testing.T) {
 	alice, anon := newClient(), newClient()
 	const pw = "test-password-123"
 
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": pw})
 	// Le formulaire de premier compte ne sert qu'une fois.
-	anon.want(403, "POST", "/api/setup", map[string]any{"username": "pirate", "password": pw})
+	anon.want(403, "POST", "/api/setup", map[string]any{"email": "pirate@test.fr", "password": pw})
 
 	file := filepath.Join(data, "files", "alice", "a.docx")
 	os.WriteFile(file, []byte("original"), 0o640)

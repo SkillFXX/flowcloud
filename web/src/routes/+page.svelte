@@ -1,4 +1,5 @@
 <script>
+	import Transfers from '#lib/Transfers.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -229,7 +230,7 @@
 			</header>
 			<main>
 				{#if view === 'search' && q}
-					<div class="panel"><Search {q} admin={status.user.admin} {navigate} /></div>
+					<div class="panel"><Search {q} {navigate} /></div>
 				{:else if view === 'settings'}
 					<div class="panel"><Settings user={status.user} tab={params.get('tab')} {navigate} onchange={load} /></div>
 				{:else if view === 'shares'}
@@ -249,7 +250,7 @@
 					<div class="panel"><Trash {space} /></div>
 				{:else if space.kind === 'photos'}
 					{#key space.id}
-						<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate} onshare={() => (sharing = space)}
+						<PhotoLibrary {space} {spaces} {navigate} onshare={() => (sharing = space)}
 							tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
 					{/key}
 				{:else}
@@ -259,6 +260,7 @@
 		</div>
 	</div>
 	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
+	<Transfers />
 	{#if sharing}
 		<GalleryShare
 			gallery={sharing}

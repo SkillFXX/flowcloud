@@ -214,3 +214,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT 'auto';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'fr';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar bigint NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS quota bigint NOT NULL DEFAULT 0;
+
+-- L'adresse sert à se connecter : une par compte. Les anciens doublons, purement informatifs
+-- jusque-là, sont vidés sauf le premier.
+UPDATE users u SET email = '' WHERE email <> ''
+    AND EXISTS (SELECT 1 FROM users v WHERE lower(v.email) = lower(u.email) AND v.id < u.id);
+CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (lower(email)) WHERE email <> '';

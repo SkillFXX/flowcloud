@@ -28,9 +28,9 @@ func TestSearch(t *testing.T) {
 	newClient, data := setupTest(t, func(s *Server) { x = index.New(s.DB, s.Store, tika.URL) })
 	alice, bob := newClient(), newClient()
 	const pw = "test-password-123"
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
-	alice.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": pw})
+	alice.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 
 	root := filepath.Join(data, "files", "alice")
 	os.MkdirAll(filepath.Join(root, "Partage"), 0o750)

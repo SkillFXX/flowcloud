@@ -102,9 +102,9 @@ func TestShares(t *testing.T) {
 	newClient, data := setupTest(t)
 	alice, bob, anon := newClient(), newClient(), newClient()
 	const pw = "test-password-123"
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
-	alice.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": pw})
+	alice.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 
 	root := filepath.Join(data, "files", "alice")
 	write := func(p, content string) {
@@ -225,9 +225,9 @@ func TestSharesFollowAccount(t *testing.T) {
 	newClient, data := setupTest(t)
 	admin, bob, anon := newClient(), newClient(), newClient()
 	const pw = "test-password-123"
-	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": pw})
-	admin.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
-	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 	os.WriteFile(filepath.Join(data, "files", "bob", "doc.txt"), []byte("x"), 0o640)
 	bob.want(201, "POST", "/api/spaces/3/shares", map[string]any{"path": "doc.txt"})
 	var got []struct{ Token string }

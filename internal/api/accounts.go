@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,10 +21,11 @@ const (
 	sessionTTL = 30 * 24 * time.Hour
 )
 
-var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,31}$`)
+var notInHandle = regexp.MustCompile(`[^a-z0-9._-]+`)
 
 type credentials struct {
-	Username string `json:"username"`
+	Email    string `json:"email"`
+	Name     string `json:"name"`
 	Password string `json:"password"`
 	Admin    bool   `json:"admin"`
 }
@@ -107,22 +109,50 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	return writeJSON(w, http.StatusOK, out)
 }
 
+// newHandle tire de l'adresse un identifiant interne, unique et définitif : il nomme les dossiers
+// sur le disque. On se connecte avec l'adresse, qui peut changer.
+func newHandle(ctx context.Context, tx pgx.Tx, email string) (string, error) {
+	local, _, _ := strings.Cut(strings.ToLower(email), "@")
+	base := strings.TrimLeft(notInHandle.ReplaceAllString(local, ""), "._-")
+	base = base[:min(len(base), 28)]
+	if base == "" {
+		base = "compte"
+	}
+	handle := base
+	for n := 2; ; n++ {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)`, handle).Scan(&taken); err != nil || !taken {
+			return handle, err
+		}
+		handle = base + "-" + strconv.Itoa(n)
+	}
+}
+
 // addUser crée le compte, son espace personnel et le dossier correspondant.
 func (s *Server) addUser(ctx context.Context, tx pgx.Tx, c credentials) (int64, error) {
-	if !usernameRe.MatchString(c.Username) {
-		return 0, fail(http.StatusBadRequest, "nom d'utilisateur : 2 à 32 caractères (a-z, 0-9, . _ -)")
+	p := profile{Name: c.Name, Email: c.Email}
+	if err := p.check(); err != nil {
+		return 0, err
+	}
+	if p.Email == "" {
+		return 0, fail(http.StatusBadRequest, "adresse e-mail obligatoire")
 	}
 	if len(c.Password) < 10 || len(c.Password) > 200 {
 		return 0, fail(http.StatusBadRequest, "mot de passe : 10 caractères minimum")
 	}
 	var id, spaceID int64
-	err := tx.QueryRow(ctx, `INSERT INTO users (username, password_hash, is_admin) VALUES ($1, $2, $3) RETURNING id`,
-		c.Username, auth.HashPassword(c.Password), c.Admin).Scan(&id)
+	handle, err := newHandle(ctx, tx, p.Email)
+	if err != nil {
+		return 0, err
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO users (username, email, display_name, password_hash, is_admin)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		handle, p.Email, p.Name, auth.HashPassword(c.Password), c.Admin).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO spaces (kind, name, dir, owner_id) VALUES ('files', 'Mes fichiers', $1, $2) RETURNING id`,
-		c.Username, id).Scan(&spaceID)
+		handle, id).Scan(&spaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -130,15 +160,15 @@ func (s *Server) addUser(ctx context.Context, tx pgx.Tx, c credentials) (int64, 
 		return 0, err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO spaces (kind, name, dir, owner_id) VALUES ('photos', 'Mes photos', $1, $2) RETURNING id`,
-		c.Username, id).Scan(&spaceID)
+		handle, id).Scan(&spaceID)
 	if err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO members VALUES ($1, $2, 'manager')`, spaceID, id); err != nil {
 		return 0, err
 	}
-	return id, errors.Join(os.MkdirAll(s.Store.SpaceRoot("files", c.Username), 0o750),
-		os.MkdirAll(s.Store.SpaceRoot("photos", c.Username), 0o750))
+	return id, errors.Join(os.MkdirAll(s.Store.SpaceRoot("files", handle), 0o750),
+		os.MkdirAll(s.Store.SpaceRoot("photos", handle), 0o750))
 }
 
 // setup crée le premier administrateur, une seule fois, à la première ouverture. Tant qu'il
@@ -182,14 +212,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &c); err != nil {
 		return err
 	}
-	key := clientIP(r) + "|" + strings.ToLower(c.Username)
+	login := strings.ToLower(strings.TrimSpace(c.Email))
+	key := clientIP(r) + "|" + login
 	if s.logins.recent(key) >= 10 {
 		return fail(http.StatusTooManyRequests, "trop de tentatives, réessayez dans 15 minutes")
 	}
 	var id int64
 	var hash string
-	err := s.DB.QueryRow(r.Context(), `SELECT id, password_hash FROM users WHERE username = $1 AND NOT disabled`,
-		strings.ToLower(c.Username)).Scan(&id, &hash)
+	// Un compte créé avant l'adresse obligatoire garde son ancien nom tant qu'il n'en a pas.
+	err := s.DB.QueryRow(r.Context(), `SELECT id, password_hash FROM users
+		WHERE (lower(email) = $1 OR (email = '' AND username = $1)) AND NOT disabled`, login).Scan(&id, &hash)
 	if err != nil {
 		hash = unknownHash() // même durée de réponse que le compte existe ou non
 	}

@@ -28,10 +28,10 @@
 	}
 </script>
 
-<Modal title={`Compte « ${account.username} »`} {onclose}>
+<Modal title={`Compte « ${account.name || account.username} »`} {onclose}>
 	<form onsubmit={save}>
 		<label>Nom d’affichage<input type="text" maxlength="80" placeholder={account.username} bind:value={form.name} /></label>
-		<label>E-mail<input type="email" maxlength="200" bind:value={form.email} /></label>
+		<label>Adresse e-mail<input type="email" maxlength="200" required={!!account.email} bind:value={form.email} /></label>
 		<label>Quota de stockage (Go)
 			<input type="number" min="0" step="any" placeholder="Sans limite" bind:value={form.quota} />
 			<span class="muted">{formatSize(account.used)} utilisés. Laisser vide pour ne pas limiter.</span>

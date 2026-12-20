@@ -42,7 +42,7 @@
 		<span>{name}</span>
 		{#if item}
 			<button onclick={() => (info = !info)}><Info size={17} />Infos</button>
-			{#if canWrite && item.writable}<button onclick={() => (dialog = 'edit')}><Pencil size={17} />Modifier</button>{/if}
+			{#if canWrite && item.writable && !item.pending}<button onclick={() => (dialog = 'edit')}><Pencil size={17} />Modifier</button>{/if}
 			{#if canWrite}<button onclick={() => (dialog = 'album')}><FolderPlus size={17} />Album</button>{/if}
 			<button onclick={() => (dialog = 'transfer')}><Send size={17} />Vers…</button>
 			<a class="button" href="/api/media/{item.id}/original?download=1"><Download size={17} />Télécharger</a>
@@ -54,6 +54,8 @@
 		{#key item?.id}
 			{#if !item}
 				<p>Chargement…</p>
+			{:else if item.pending && !item.video}
+				<p>En cours de traitement…</p>
 			{:else if item.video}
 				<!-- svelte-ignore a11y_media_has_caption -->
 				<video src="/api/media/{item.id}/video?v={item.v}" poster="/api/media/{item.id}/preview?v={item.v}" controls autoplay playsinline></video>

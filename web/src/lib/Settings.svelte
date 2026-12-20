@@ -11,6 +11,8 @@
 	let password = $state({ current: '', next: '', again: '' });
 	let message = $state({ text: '', error: false });
 	let language = $state('fr');
+	let savedEmail = $state('');
+	let confirmation = $state(''); // mot de passe, pour changer d'adresse
 	let picker = $state();
 
 	const tabs = $derived(
@@ -23,7 +25,10 @@
 	);
 	const current = $derived(tabs.some((t) => t.id === tab) ? tab : '');
 
-	const load = async () => (profile = await api('GET', '/account'));
+	const load = async () => {
+		profile = await api('GET', '/account');
+		savedEmail = profile.email;
+	};
 	load().catch((e) => (message = { text: e.message, error: true }));
 
 	// Le message d'un onglet ne suit pas sur le suivant.
@@ -48,7 +53,8 @@
 	function saveProfile(event) {
 		event.preventDefault();
 		run(async () => {
-			await api('PUT', '/account', { name: profile.name, email: profile.email });
+			await api('PUT', '/account', { name: profile.name, email: profile.email.trim(), password: confirmation });
+			confirmation = '';
 			await refresh();
 		}, 'Profil enregistré.');
 	}
@@ -142,14 +148,19 @@
 {:else if profile}
 	<div class="profile">
 		<form class="column" onsubmit={saveProfile}>
-			<label class="field">E-mail<input type="email" maxlength="200" autocomplete="email" bind:value={profile.email} /></label>
+			<label class="field">Adresse e-mail
+				<input type="email" maxlength="200" autocomplete="email" required={!!savedEmail} bind:value={profile.email} />
+				<span class="muted">{savedEmail ? 'Elle sert à vous connecter.' : 'Ajoutez-la : elle servira à vous connecter à la place de votre ancien nom.'}</span>
+			</label>
+			{#if profile.email.trim() !== savedEmail}
+				<label class="field">Mot de passe actuel<input type="password" autocomplete="current-password" required bind:value={confirmation} /></label>
+			{/if}
 			<label class="field">Nom d’affichage
 				<input type="text" maxlength="80" autocomplete="name" placeholder={user.username} bind:value={profile.name} />
 				<span class="muted">C’est le nom que les autres voient. Il peut s’agir de votre vrai nom ou d’un pseudonyme.</span>
 			</label>
 			<button class="primary">Enregistrer</button>
 			<dl>
-				<div><dt>Identifiant de connexion</dt><dd>{user.username}</dd></div>
 				<div><dt>Date d’inscription</dt><dd>{formatDate(new Date(profile.created).getTime())}</dd></div>
 				<div><dt>Groupes</dt><dd>{profile.groups.join(', ') || 'Aucun'}</dd></div>
 				<div><dt>Stockage utilisé</dt><dd>{formatSize(profile.used)}{profile.quota ? ` sur ${formatSize(profile.quota)}` : ' (sans limite)'}</dd></div>

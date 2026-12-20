@@ -41,7 +41,11 @@ identifiants de code en anglais.
 - Barre latérale : « Mes fichiers » et les dossiers épinglés, puis « Galeries » (dont « Mes photos »).
 - La roue dentée ouvre « Paramètres » (mon compte ; administration en second onglet).
 - Partage : une barre de recherche (personne ou groupe), la liste des accès avec « Lire » ou
-  « Modifier », et le lien public à part. L'e-mail du profil est purement informatif.
+  « Modifier », et le lien public à part. L'e-mail sert à se connecter et peut changer (mot de passe exigé) ;
+  `users.username` est un identifiant interne définitif, tiré de l'adresse, qui nomme les dossiers
+  sur le disque et n'est pas montré. L'annuaire ne montre pas les adresses aux autres.
+- « Rescanner » n'existe que dans l'administration. Un envoi (fichiers ou photos) a le même suivi
+  en bas à droite ; une vignette pas encore prête est un squelette animé, sans compteur.
 - Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour.
 
 ## OnlyOffice et exposition

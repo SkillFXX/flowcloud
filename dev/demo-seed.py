@@ -34,8 +34,8 @@ with open(NOTES, "w") as f:
         f.write(f"{name}  /  {password}\n")
 os.chmod(NOTES, 0o600)
 
-call("POST", "/setup", {"username": "essai", "password": accounts["essai"]})
-call("POST", "/users", {"username": "ami", "password": accounts["ami"]})
+call("POST", "/setup", {"email": "essai@exemple.fr", "name": "Essai", "password": accounts["essai"]})
+call("POST", "/users", {"email": "ami@exemple.fr", "name": "Ami", "password": accounts["ami"]})
 
 spaces = {s["name"]: s["id"] for s in call("GET", "/spaces")}
 group = call("POST", "/groups", {"name": "Projet asso"})["id"]

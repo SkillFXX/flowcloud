@@ -2,7 +2,8 @@
 	import { api } from './api.js';
 	import Logo from './Logo.svelte';
 	let { setup, ondone } = $props();
-	let username = $state('');
+	let email = $state('');
+	let name = $state('');
 	let password = $state('');
 	let again = $state('');
 	let error = $state('');
@@ -12,7 +13,7 @@
 		error = '';
 		if (setup && password !== again) return (error = 'Les deux mots de passe sont différents.');
 		try {
-			await api('POST', setup ? '/setup' : '/login', { username: username.toLowerCase(), password });
+			await api('POST', setup ? '/setup' : '/login', { email: email.trim(), name, password });
 			ondone();
 		} catch (e) {
 			error = e.message;
@@ -25,7 +26,9 @@
 		<h1><Logo size={44} /></h1>
 		<h2>{setup ? 'Bienvenue' : 'Connectez-vous à votre compte'}</h2>
 		{#if setup}<p class="muted">Première utilisation : créez le compte administrateur.</p>{/if}
-		<input type="text" placeholder="Nom d'utilisateur" autocomplete="username" autocapitalize="none" required bind:value={username} />
+		{#if setup}<input type="text" placeholder="Votre nom" autocomplete="name" maxlength="80" required bind:value={name} />{/if}
+		<!-- À la connexion, un ancien compte sans adresse saisit encore son nom : pas de type « email ». -->
+		<input type={setup ? 'email' : 'text'} inputmode="email" placeholder="Adresse e-mail" autocomplete="username" autocapitalize="none" required bind:value={email} />
 		<input type="password" placeholder="Mot de passe" autocomplete={setup ? 'new-password' : 'current-password'} minlength={setup ? 10 : undefined} required bind:value={password} />
 		{#if setup}
 			<input type="password" placeholder="Mot de passe, une seconde fois" autocomplete="new-password" required bind:value={again} />

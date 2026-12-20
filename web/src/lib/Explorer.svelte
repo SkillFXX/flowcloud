@@ -3,7 +3,8 @@
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
-	import { api, join, upload, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
+	import { api, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
+	import { sendFiles } from './transfers.svelte.js';
 	import { shell, findPin, loadPins, togglePin } from './shell.svelte.js';
 	import Modal from './Modal.svelte';
 	import Menu from './Menu.svelte';
@@ -18,7 +19,6 @@
 	let loading = $state(true);
 	let dialog = $state(null); // { type, ... }
 	let menu = $state(null); // { x, y, items }
-	let transfers = $state([]);
 	let dragging = $state(false); // fichiers venus de l'ordinateur
 	let moving = $state([]); // noms déplacés à la souris
 	let over = $state(null); // dossier survolé
@@ -230,20 +230,9 @@
 		});
 
 	// items : { file, dir } où dir est le dossier relatif à target
-	async function send(items, target = path) {
+	function send(items, target = path) {
 		if (!canWrite) return;
-		const spaceId = space.id;
-		for (const { file, dir } of items) {
-			transfers.push({ name: file.name, size: file.size, sent: 0, error: '', done: false });
-			const t = transfers.at(-1);
-			try {
-				await upload(spaceId, dir ? join(target, dir) : target, file, (n) => (t.sent = n));
-				t.done = true;
-			} catch (e) {
-				t.error = e.message;
-			}
-			await refresh();
-		}
+		sendFiles(space.id, items.map(({ file, dir }) => ({ file, directory: dir ? join(target, dir) : target })), refresh);
 	}
 
 	function picked(event) {
@@ -320,8 +309,6 @@
 		receive(event, path);
 	}
 </script>
-
-<svelte:window onbeforeunload={(e) => transfers.some((t) => !t.done && !t.error) && e.preventDefault()} />
 
 <input bind:this={filePicker} type="file" multiple hidden onchange={picked} />
 <input bind:this={dirPicker} type="file" webkitdirectory hidden onchange={picked} />
@@ -458,22 +445,6 @@
 	{/if}
 	</div>
 </div>
-
-{#if transfers.length}
-	<aside class="card" aria-label="Envois">
-		<header>
-			<strong>Envois {transfers.filter((t) => t.done).length}/{transfers.length}</strong>
-			{#if transfers.every((t) => t.done || t.error)}<button class="icon" aria-label="Fermer" onclick={() => (transfers = [])}><X size={18} /></button>{/if}
-		</header>
-		{#each transfers as t}
-			<div>
-				<span class="ellipsis">{t.name}</span>
-				{#if t.error}<span class="error">{t.error}</span>
-				{:else}<progress max={t.size || 1} value={t.done ? t.size || 1 : t.sent}></progress>{/if}
-			</div>
-		{/each}
-	</aside>
-{/if}
 
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
@@ -706,34 +677,6 @@
 	form input {
 		flex: 1;
 		min-width: 0;
-	}
-	aside {
-		position: fixed;
-		right: 1rem;
-		bottom: 1rem;
-		z-index: 30;
-		width: min(22rem, calc(100vw - 2rem));
-		max-height: 40dvh;
-		overflow: auto;
-		padding: 0.8rem;
-		box-shadow: 0 8px 30px rgb(0 0 0 / 0.3);
-	}
-	aside header,
-	aside div {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.8rem;
-		padding: 0.2rem 0;
-	}
-	.ellipsis {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	progress {
-		width: 7rem;
-		flex: none;
 	}
 	@media (max-width: 40rem) {
 		ul {

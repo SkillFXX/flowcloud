@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"flowcloud/internal/auth"
 	"flowcloud/internal/storage"
 )
 
@@ -26,7 +27,7 @@ const maxAvatarSide = 1024
 
 type person struct {
 	Username string `json:"username"`
-	Name     string `json:"name"`   // nom affiché, à défaut le nom d'utilisateur
+	Name     string `json:"name"` // nom affiché, à défaut l'identifiant interne
 	Avatar   int64  `json:"avatar"` // version de la photo, 0 = aucune
 }
 
@@ -91,12 +92,33 @@ func (s *Server) getProfile(w http.ResponseWriter, r *http.Request, u user) erro
 }
 
 func (s *Server) setProfile(w http.ResponseWriter, r *http.Request, u user) error {
-	var p profile
-	if err := readJSON(w, r, &p); err != nil {
+	var in struct {
+		profile
+		Password string // demandé pour changer l'adresse, qui sert à se connecter
+	}
+	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
+	p := in.profile
 	if err := p.check(); err != nil {
 		return err
+	}
+	var email, hash string
+	if err := s.DB.QueryRow(r.Context(), `SELECT email, password_hash FROM users WHERE id = $1`, u.ID).Scan(&email, &hash); err != nil {
+		return err
+	}
+	if p.Email != email {
+		if p.Email == "" {
+			return fail(http.StatusBadRequest, "adresse e-mail obligatoire")
+		}
+		key := clientIP(r) + "|" + u.Username
+		if s.logins.recent(key) >= 10 {
+			return fail(http.StatusTooManyRequests, "trop de tentatives, réessayez dans 15 minutes")
+		}
+		if !auth.CheckPassword(hash, in.Password) {
+			s.logins.add(key)
+			return fail(http.StatusBadRequest, "mot de passe actuel incorrect")
+		}
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE users SET display_name = $2, email = $3 WHERE id = $1`, u.ID, p.Name, p.Email); err != nil {
 		return err
@@ -139,7 +161,8 @@ func (s *Server) manageUser(w http.ResponseWriter, r *http.Request, _ user) erro
 	if in.Quota < 0 {
 		return errBadInput
 	}
-	tag, err := s.DB.Exec(r.Context(), `UPDATE users SET display_name = $2, email = $3, quota = $4 WHERE id = $1`,
+	tag, err := s.DB.Exec(r.Context(), `UPDATE users SET display_name = $2, email = coalesce(nullif($3, ''), email), quota = $4
+		WHERE id = $1`,
 		id, in.Name, in.Email, in.Quota)
 	if err != nil {
 		return err

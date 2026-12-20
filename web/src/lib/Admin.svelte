@@ -54,8 +54,8 @@
 	function submit(event) {
 		event.preventDefault();
 		if (dialog.type === 'user') {
-			const { username, password, admin } = dialog;
-			return run(() => api('POST', '/users', { username: username.toLowerCase(), password, admin }), 'Compte créé.');
+			const { name, email, password, admin } = dialog;
+			return run(() => api('POST', '/users', { name, email: email.trim(), password, admin }), 'Compte créé.');
 		}
 		run(async () => (groupId = (await api('POST', '/groups', { name: dialog.name })).id), 'Groupe créé. Ajoutez-y des membres.');
 	}
@@ -76,20 +76,20 @@
 {#if message.text}<p class={{ error: message.error }} role="status">{message.text}</p>{/if}
 
 {#if tab === 'users'}
-	<p><button class="primary" onclick={() => (dialog = { type: 'user', username: '', password: '', admin: false })}><UserPlus size={18} />Nouveau compte</button></p>
+	<p><button class="primary" onclick={() => (dialog = { type: 'user', name: '', email: '', password: '', admin: false })}><UserPlus size={18} />Nouveau compte</button></p>
 	<ul class="rows">
 		{#each users as user (user.id)}
 			<li class={{ off: user.disabled }}>
 				<Avatar username={user.username} size={2.2} />
 				<span class="grow">
 					<strong>{user.name || user.username}{user.username === me ? ' (vous)' : ''}</strong>
-					<span class="muted small">{[user.name ? user.username : '', user.email].filter(Boolean).join(' · ')}</span>
+					<span class="muted small">{user.email || `Sans adresse : se connecte avec « ${user.username} »`}</span>
 				</span>
 				{#if user.admin}<span class="badge">Administrateur</span>{/if}
 				{#if user.disabled}<span class="badge">Désactivé</span>{/if}
 				<span class="muted small">{groups.filter((g) => g.members.includes(user.username)).map((g) => g.name).join(', ')}</span>
 				<span class="muted small">{formatSize(user.used)}{user.quota ? ` / ${formatSize(user.quota)}` : ''}</span>
-				<button class="icon" aria-label="Actions sur {user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
+				<button class="icon" aria-label="Actions sur {user.name || user.username}" onclick={(e) => userMenu(e, user)}><EllipsisVertical size={18} /></button>
 			</li>
 		{/each}
 	</ul>
@@ -115,7 +115,7 @@
 					<li>
 						<Avatar username={name} size={2.2} />
 						<span class="grow">{display(name)}</span>
-						<button class="icon" aria-label="Retirer {name}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
+						<button class="icon" aria-label="Retirer {display(name)}" title="Retirer du groupe" onclick={() => setMember(name, true)}><X size={18} /></button>
 					</li>
 				{:else}
 					<li class="muted">Aucun membre pour le moment.</li>
@@ -164,7 +164,9 @@
 				<!-- svelte-ignore a11y_autofocus -->
 				<input type="text" placeholder="Nom du groupe (Famille, Asso…)" aria-label="Nom du groupe" required autofocus bind:value={dialog.name} />
 			{:else}
-				<input type="text" placeholder="Nom d'utilisateur" aria-label="Nom d'utilisateur" autocomplete="off" autocapitalize="none" required bind:value={dialog.username} />
+				<!-- svelte-ignore a11y_autofocus -->
+				<input type="text" placeholder="Nom" aria-label="Nom" autocomplete="off" maxlength="80" required autofocus bind:value={dialog.name} />
+				<input type="email" placeholder="Adresse e-mail" aria-label="Adresse e-mail" autocomplete="off" required bind:value={dialog.email} />
 				<input type="password" placeholder="Mot de passe (10 caractères min.)" aria-label="Mot de passe" autocomplete="new-password" minlength="10" required bind:value={dialog.password} />
 				<label><input type="checkbox" bind:checked={dialog.admin} /> Administrateur</label>
 			{/if}

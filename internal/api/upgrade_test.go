@@ -15,7 +15,7 @@ func TestExistingAccountGetsLibrary(t *testing.T) {
 	var server *Server
 	newClient, data := setupTest(t, func(s *Server) { server = s })
 	alice := newClient()
-	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": "test-password-123"})
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": "test-password-123"})
 	ctx := context.Background()
 	if _, err := server.DB.Exec(ctx, `DELETE FROM spaces WHERE kind = 'photos'`); err != nil {
 		t.Fatal(err)

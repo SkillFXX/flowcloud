@@ -141,3 +141,61 @@ CREATE TABLE IF NOT EXISTS album_items (
     PRIMARY KEY (album_id, hash)
 );
 ALTER TABLE media ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled boolean NOT NULL DEFAULT false;
+
+-- Un groupe réunit des personnes ; il peut avoir un dossier partagé et une photothèque. Les
+-- droits sur ces dossiers sont recopiés dans members à chaque changement du groupe.
+CREATE TABLE IF NOT EXISTS groups (
+    id   bigserial PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS group_members (
+    group_id bigint NOT NULL REFERENCES groups ON DELETE CASCADE,
+    user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    role     text NOT NULL CHECK (role IN ('viewer', 'editor', 'manager')),
+    PRIMARY KEY (group_id, user_id)
+);
+ALTER TABLE spaces ADD COLUMN IF NOT EXISTS group_id bigint REFERENCES groups ON DELETE CASCADE;
+
+-- Les anciens « espaces partagés » deviennent chacun un groupe, sans élargir aucun droit.
+DO $$
+DECLARE sp record; gid bigint; wanted text;
+BEGIN
+    FOR sp IN SELECT id, kind, name FROM spaces WHERE owner_id IS NULL AND group_id IS NULL ORDER BY kind, id LOOP
+        wanted := sp.name;
+        IF EXISTS (SELECT 1 FROM groups WHERE name = wanted) THEN
+            wanted := sp.name || CASE sp.kind WHEN 'photos' THEN ' (photos)' ELSE ' (fichiers)' END;
+        END IF;
+        INSERT INTO groups (name) VALUES (wanted) RETURNING id INTO gid;
+        UPDATE spaces SET group_id = gid WHERE id = sp.id;
+        INSERT INTO group_members SELECT gid, user_id, role FROM members WHERE space_id = sp.id;
+    END LOOP;
+END $$;
+
+-- Un partage vise une personne, un groupe ou un lien public.
+ALTER TABLE shares ADD COLUMN IF NOT EXISTS target_group bigint REFERENCES groups ON DELETE CASCADE;
+DO $$
+DECLARE c text;
+BEGIN
+    FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'shares'::regclass AND contype = 'c'
+        AND conname <> 'shares_target' AND pg_get_constraintdef(oid) LIKE '%target_user IS NULL%' LOOP
+        EXECUTE format('ALTER TABLE shares DROP CONSTRAINT %I', c);
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'shares'::regclass AND conname = 'shares_target') THEN
+        ALTER TABLE shares ADD CONSTRAINT shares_target CHECK (num_nonnulls(target_user, target_group, token) = 1);
+    END IF;
+END $$;
+
+-- Historique de ce qui a été fait dans FlowCloud (pas les changements faits sur le disque).
+CREATE TABLE IF NOT EXISTS activity (
+    id       bigserial PRIMARY KEY,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    user_id  bigint REFERENCES users ON DELETE SET NULL,
+    action   text NOT NULL,
+    detail   text NOT NULL DEFAULT '',
+    trash_id bigint REFERENCES trash ON DELETE CASCADE,
+    at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS activity_path ON activity (space_id, path);

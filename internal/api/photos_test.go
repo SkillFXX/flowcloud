@@ -175,7 +175,9 @@ func TestPhotos(t *testing.T) {
 	}
 
 	// Copie vers la photothèque Famille : l'original reste.
-	alice.want(201, "POST", "/api/spaces", map[string]any{"name": "Famille", "kind": "photos"})
+	alice.want(201, "POST", "/api/groups", map[string]any{"name": "Famille"})
+	alice.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "alice", "role": "manager"})
+	alice.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": true})
 	transfer := fmt.Sprintf("/api/media/%d/transfer", p.ID)
 	bob.want(404, "POST", transfer, map[string]any{"space": 5})
 	alice.want(400, "POST", transfer, map[string]any{"space": 1})

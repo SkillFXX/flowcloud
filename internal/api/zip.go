@@ -23,60 +23,95 @@ var stored = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".heic":
 // serveZip envoie un dossier au fil de l'eau, sans fichier temporaire. Les liens
 // symboliques sont ignorés.
 func serveZip(w http.ResponseWriter, r *http.Request, dir string) error {
-	name := filepath.Base(dir)
+	return writeZip(w, r, filepath.Base(dir), []string{dir})
+}
+
+// zipSelection télécharge plusieurs éléments d'un même dossier en une archive.
+func (s *Server) zipSelection(w http.ResponseWriter, r *http.Request, u user) error {
+	q := r.URL.Query()
+	var roots []string
+	for _, name := range q["name"] {
+		if !storage.ValidName(name) {
+			return errBadInput
+		}
+		l, err := s.resolve(r, u, path.Join(q.Get("path"), name), false)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Lstat(l.Full); err != nil {
+			return storage.ErrNotFound
+		}
+		roots = append(roots, l.Full)
+	}
+	if len(roots) == 0 {
+		return errBadInput
+	}
+	return writeZip(w, r, "Sélection", roots)
+}
+
+func writeZip(w http.ResponseWriter, r *http.Request, title string, roots []string) error {
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ".zip"}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": title + ".zip"}))
 	w.Header().Set("Cache-Control", "private, no-cache")
 	if r.Method == http.MethodHead {
 		return nil
 	}
 	z := zip.NewWriter(w)
-	err := filepath.WalkDir(dir, func(full string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if err := r.Context().Err(); err != nil {
-			return err
-		}
-		if full == dir {
-			return nil
-		}
-		if !storage.ValidName(d.Name()) || (!d.IsDir() && !d.Type().IsRegular()) {
-			if d.IsDir() {
-				return fs.SkipDir
+	var err error
+	walk := func(dir string) error {
+		name := filepath.Base(dir)
+		return filepath.WalkDir(dir, func(full string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
+			if err := r.Context().Err(); err != nil {
+				return err
+			}
+			if full == dir && d.IsDir() {
+				return nil
+			}
+			if !storage.ValidName(d.Name()) || (!d.IsDir() && !d.Type().IsRegular()) {
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(dir, full)
+			if err != nil {
+				return err
+			}
+			h, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return err
+			}
+			h.Name = filepath.ToSlash(filepath.Join(name, rel)) // rel vaut « . » pour un fichier seul
+			if d.IsDir() {
+				h.Name += "/"
+			} else if !stored[strings.ToLower(path.Ext(d.Name()))] {
+				h.Method = zip.Deflate
+			}
+			out, err := z.CreateHeader(h)
+			if err != nil || d.IsDir() {
+				return err
+			}
+			f, err := os.Open(full)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			_, err = io.Copy(out, f)
 			return err
+		})
+	}
+	for _, root := range roots {
+		if err = walk(root); err != nil {
+			break
 		}
-		rel, err := filepath.Rel(dir, full)
-		if err != nil {
-			return err
-		}
-		h, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		h.Name = filepath.ToSlash(filepath.Join(name, rel))
-		if d.IsDir() {
-			h.Name += "/"
-		} else if !stored[strings.ToLower(path.Ext(d.Name()))] {
-			h.Method = zip.Deflate
-		}
-		out, err := z.CreateHeader(h)
-		if err != nil || d.IsDir() {
-			return err
-		}
-		f, err := os.Open(full)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		_, err = io.Copy(out, f)
-		return err
-	})
+	}
 	if err == nil {
 		err = z.Close()
 	}

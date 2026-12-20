@@ -66,7 +66,7 @@
 	<div class="head">
 		<div>
 			{#if label}<div class="label">{label}</div>{/if}
-			<strong>{share.target ? `👤 ${share.target}` : '🔗 Lien public'}</strong>
+			<strong>{share.target ? (share.group ? `Groupe ${share.target}` : share.target) : 'Lien public'}</strong>
 			<div class="muted small">
 				{share.canWrite ? 'Modification' : 'Lecture'} · par {share.createdBy}
 				{#if share.hasPassword}· mot de passe{/if}

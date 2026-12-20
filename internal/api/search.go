@@ -49,7 +49,7 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	shares, err := s.shares(r.Context(), `WHERE sh.target_user = $1 AND sp.kind = 'files'`, u.ID)
+	shares, err := s.shares(r.Context(), `WHERE `+receivedBy("$1")+` AND sp.kind = 'files'`, u.ID)
 	if err != nil {
 		return nil, err
 	}

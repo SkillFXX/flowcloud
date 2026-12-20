@@ -3,13 +3,14 @@
 	import { page } from '$app/state';
 	import {
 		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings, Share2, Sun, Trash2,
-		UsersRound, House, FolderOpen
+		UsersRound, House, FolderOpen, KeyRound, X, EllipsisVertical
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { shell } from '#lib/shell.svelte.js';
 	import Login from '#lib/Login.svelte';
 	import Logo from '#lib/Logo.svelte';
 	import Menu from '#lib/Menu.svelte';
+	import Account from '#lib/Account.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
 	import Admin from '#lib/Admin.svelte';
@@ -25,6 +26,7 @@
 	let error = $state('');
 	let drawer = $state(false);
 	let menu = $state(null);
+	let account = $state(false);
 	let theme = $state(document.documentElement.dataset.theme);
 	let searchInput = $state();
 
@@ -118,9 +120,15 @@
 		<aside class={{ open: drawer }}>
 			<div class="brand"><Logo /></div>
 			<nav aria-label="Navigation principale">
-				{#each spaces.filter((s) => s.kind === 'files') as s, i}
-					{@render link(view === 'files' && space.id === s.id, i ? FolderOpen : House, s.name, () => navigate({ space: s.id }))}
+				{#each spaces.filter((s) => s.kind === 'files' && s.personal) as s}
+					{@render link(view === 'files' && space.id === s.id, House, s.name, () => navigate({ space: s.id }))}
 				{/each}
+				{#if spaces.some((s) => s.kind === 'files' && !s.personal)}
+					<div class="group">Dossiers de groupe</div>
+					{#each spaces.filter((s) => s.kind === 'files' && !s.personal) as s}
+						{@render link(view === 'files' && space.id === s.id, FolderOpen, s.name, () => navigate({ space: s.id }))}
+					{/each}
+				{/if}
 				<div class="group">Photos</div>
 				{#each spaces.filter((s) => s.kind === 'photos') as s}
 					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
@@ -148,10 +156,27 @@
 				{#if shell.actions.length}
 					<button class="primary new" onclick={(e) => below(e, shell.actions)}><Plus size={20} /><span>Nouveau</span></button>
 				{/if}
+				{#if shell.selection}
+					<div class="selection" role="toolbar" aria-label="Sélection">
+						<button class="icon" aria-label="Annuler la sélection" onclick={shell.selection.clear}><X size={20} /></button>
+						<strong>{shell.selection.count} sélectionné(s)</strong>
+						<div class="wide">
+							{#each shell.selection.actions as a}
+								{#if a.href}
+									<a class="button icon" title={a.label} aria-label={a.label} href={a.href}><a.icon size={19} /></a>
+								{:else}
+									<button class={{ icon: true, danger: a.danger }} title={a.label} aria-label={a.label} onclick={a.run}><a.icon size={19} /></button>
+								{/if}
+							{/each}
+						</div>
+						<button class="icon narrow" aria-label="Actions sur la sélection" onclick={(e) => below(e, shell.selection.actions)}><EllipsisVertical size={19} /></button>
+					</div>
+				{:else}
 				<form class="search" role="search" onsubmit={search}>
 					<SearchIcon size={18} />
 					<input bind:this={searchInput} type="search" name="q" aria-label="Rechercher" placeholder="Rechercher ( / )" value={q} />
 				</form>
+				{/if}
 				<button class="icon" aria-label="Changer de thème" title="Thème clair ou sombre" onclick={toggleTheme}>
 					{#if theme === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
 				</button>
@@ -161,7 +186,11 @@
 				<button
 					class="avatar"
 					aria-label="Compte {status.user.username}"
-					onclick={(e) => below(e, [{ label: `Se déconnecter (${status.user.username})`, icon: LogOut, run: logout }])}
+					onclick={(e) =>
+						below(e, [
+							{ label: 'Changer mon mot de passe', icon: KeyRound, run: () => (account = true) },
+							{ label: `Se déconnecter (${status.user.username})`, icon: LogOut, run: logout }
+						])}
 					>{status.user.username[0].toUpperCase()}</button
 				>
 			</header>
@@ -169,7 +198,7 @@
 				{#if view === 'search' && q}
 					<div class="panel"><Search {q} admin={status.user.admin} {navigate} /></div>
 				{:else if view === 'admin' && status.user.admin}
-					<div class="panel"><Admin {spaces} onchange={load} /></div>
+					<div class="panel"><Admin me={status.user.username} onchange={load} /></div>
 				{:else if view === 'shares'}
 					<div class="panel"><MyShares /></div>
 				{:else if view === 'shared' && incoming?.dir}
@@ -196,6 +225,7 @@
 		</div>
 	</div>
 	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
+	{#if account}<Account onclose={() => (account = false)} />{/if}
 {/if}
 
 <style>
@@ -310,6 +340,34 @@
 		background: none;
 		padding: 0;
 		color: var(--text);
+	}
+	.selection {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		height: 100%;
+		min-width: 0;
+		margin-right: auto;
+		padding: 0 0.4rem;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		white-space: nowrap;
+	}
+	.wide {
+		display: flex;
+		gap: 0.2rem;
+	}
+	.narrow {
+		display: none;
+	}
+	@media (max-width: 55rem) {
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: inline-flex;
+		}
 	}
 	.avatar {
 		width: 2.5rem;

@@ -116,6 +116,7 @@ func (s *Server) makeFolder(w http.ResponseWriter, r *http.Request, u user) erro
 	if err := s.Store.Mkdir(l.Full); err != nil {
 		return err
 	}
+	s.record(r.Context(), l.Space, l.Path, u.ID, "created", "")
 	w.WriteHeader(http.StatusCreated)
 	return nil
 }
@@ -153,6 +154,12 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, u user) error {
 		from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
+	if _, err := s.DB.Exec(r.Context(), `UPDATE activity SET path = $3 || substr(path, length($2) + 1)
+		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
+		from.Space, from.Path, to.Path); err != nil {
+		return err
+	}
+	s.record(r.Context(), from.Space, to.Path, u.ID, "moved", from.Path)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -189,6 +196,12 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request, u user) error {
 	}
 	// Les partages sont suspendus tant que l'élément est à la corbeille.
 	if _, err := s.DB.Exec(r.Context(), `UPDATE shares SET trash_id = $3
+		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
+		l.Space, l.Path, id); err != nil {
+		return err
+	}
+	s.record(r.Context(), l.Space, l.Path, u.ID, "trashed", "")
+	if _, err := s.DB.Exec(r.Context(), `UPDATE activity SET trash_id = $3
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		l.Space, l.Path, id); err != nil {
 		return err
@@ -270,12 +283,17 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request, u user) error {
 			WHERE trash_id = $1`, id, p, filepath.ToSlash(rel)); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(r.Context(), `UPDATE activity SET path = $3 || substr(path, length($2) + 1), trash_id = NULL
+			WHERE trash_id = $1`, id, p, filepath.ToSlash(rel)); err != nil {
+			return err
+		}
 		_, err := tx.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id)
 		return err
 	})
 	if err != nil {
 		return err
 	}
+	s.record(r.Context(), sp.ID, filepath.ToSlash(rel), u.ID, "restored", "")
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

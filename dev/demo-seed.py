@@ -38,12 +38,13 @@ call("POST", "/setup", {"username": "essai", "password": accounts["essai"]})
 call("POST", "/users", {"username": "ami", "password": accounts["ami"]})
 
 spaces = {s["name"]: s["id"] for s in call("GET", "/spaces")}
-call("POST", "/spaces", {"name": "Projet asso", "kind": "files"})
-call("POST", "/spaces", {"name": "Famille", "kind": "photos"})
+for name, kind in (("Projet asso", "files"), ("Famille", "photos")):
+    group = call("POST", "/groups", {"name": name})["id"]
+    for user, role in (("essai", "manager"), ("ami", "editor")):
+        call("PUT", f"/groups/{group}/members", {"username": user, "role": role})
+    call("PUT", f"/groups/{group}/folders", {"kind": kind, "enabled": True})
 for s in call("GET", "/spaces"):
     spaces[s["name"]] = s["id"]
-for name in ("Projet asso", "Famille"):
-    call("PUT", f"/spaces/{spaces[name]}/members", {"username": "ami", "role": "editor"})
 
 mine = spaces["Mes fichiers"]
 call("POST", f"/spaces/{mine}/folders", {"path": "Papiers"})

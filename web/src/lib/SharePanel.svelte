@@ -4,7 +4,9 @@
 	let { space, path, onchange } = $props();
 	let shares = $state([]);
 	let users = $state([]);
-	let person = $state({ username: '', canWrite: false, expires: '' });
+	let groups = $state([]);
+	// to : « u:nom » pour une personne, « g:nom » pour un groupe
+	let person = $state({ to: '', canWrite: false, expires: '' });
 	let link = $state({ password: '', expires: '' });
 	let error = $state('');
 
@@ -17,6 +19,13 @@
 	}
 	load();
 	api('GET', '/usernames').then((u) => (users = u));
+	api('GET', '/groupnames').then((g) => (groups = g));
+
+	function shareWith(event) {
+		const { to, canWrite, expires } = person;
+		const target = to.startsWith('g:') ? { group: to.slice(2) } : { username: to.slice(2) };
+		create(event, { ...target, canWrite, expires }, () => (person = { to: '', canWrite: false, expires: '' }));
+	}
 
 	async function changed() {
 		await load();
@@ -46,11 +55,18 @@
 
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-	<h3>Partager avec une personne</h3>
-	<form onsubmit={(e) => create(e, person, () => (person = { username: '', canWrite: false, expires: '' }))}>
-		<select aria-label="Personne" required bind:value={person.username}>
+	<h3>Partager avec une personne ou un groupe</h3>
+	<form onsubmit={shareWith}>
+		<select aria-label="Avec qui" required bind:value={person.to}>
 			<option value="">Choisir…</option>
-			{#each users as u}<option>{u}</option>{/each}
+			<optgroup label="Personnes">
+				{#each users as u}<option value="u:{u}">{u}</option>{/each}
+			</optgroup>
+			{#if groups.length}
+				<optgroup label="Groupes">
+					{#each groups as g}<option value="g:{g}">{g}</option>{/each}
+				</optgroup>
+			{/if}
 		</select>
 		<label><input type="checkbox" bind:checked={person.canWrite} /> Peut modifier</label>
 		<button class="primary">Partager</button>

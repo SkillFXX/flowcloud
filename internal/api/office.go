@@ -54,6 +54,7 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 	if err != nil {
 		return err
 	}
+	s.record(r.Context(), l.Space, path.Join(path.Dir(l.Path), filepath.Base(final)), u.ID, "created", "")
 	return writeJSON(w, http.StatusCreated, map[string]string{"name": filepath.Base(final)})
 }
 
@@ -178,6 +179,8 @@ type callback struct {
 	Key    string `json:"key"`
 	Status int    `json:"status"`
 	URL    string `json:"url"`
+	// Users : identifiants des personnes à l'origine de l'enregistrement.
+	Users []string `json:"users"`
 }
 
 // verifiedCallback n'accepte que ce qui est signé par OnlyOffice, dans le corps ou l'en-tête.
@@ -273,6 +276,13 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 	if err != nil {
 		return err
 	}
+	var author int64
+	if len(cb.Users) > 0 {
+		author, _ = strconv.ParseInt(cb.Users[0], 10, 64)
+	}
+	// Un compte supprimé entre-temps : la ligne reste, sans nom.
+	s.DB.QueryRow(r.Context(), `SELECT coalesce((SELECT id FROM users WHERE id = $1), 0)`, author).Scan(&author)
+	s.record(r.Context(), d.space, d.path, author, "edited", "")
 	// Le remplacement atomique change l'inode : les partages de ce fichier doivent suivre.
 	return s.tx(r.Context(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2

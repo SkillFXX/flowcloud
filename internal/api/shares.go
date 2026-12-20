@@ -28,6 +28,7 @@ type share struct {
 	Dir         bool       `json:"dir"`
 	CreatedBy   string     `json:"createdBy"`
 	Target      string     `json:"target"` // vide = lien public
+	Group       bool       `json:"group"`  // Target est un groupe
 	Token       string     `json:"token"`
 	HasPassword bool       `json:"hasPassword"`
 	Expires     *time.Time `json:"expires"`
@@ -45,14 +46,22 @@ type share struct {
 }
 
 const shareQuery = `SELECT sh.id, sh.space_id, sp.name, sh.path, sh.is_dir, c.username,
-	coalesce(t.username, ''), coalesce(sh.token, ''), sh.password_hash IS NOT NULL, sh.expires_at, sh.can_write,
+	coalesce(t.username, g.name, ''), sh.target_group IS NOT NULL, coalesce(sh.token, ''), sh.password_hash IS NOT NULL, sh.expires_at, sh.can_write,
 	sh.inode, coalesce(sh.password_hash, ''), sh.trash_id IS NOT NULL,
-	EXISTS (SELECT 1 FROM members m WHERE m.space_id = sh.space_id AND m.user_id = sh.created_by AND m.role <> 'viewer'),
+	EXISTS (SELECT 1 FROM members m JOIN users a ON a.id = m.user_id AND NOT a.disabled
+		WHERE m.space_id = sh.space_id AND m.user_id = sh.created_by AND m.role <> 'viewer'),
 	sp.kind, sp.dir
 	FROM shares sh
 	JOIN spaces sp ON sp.id = sh.space_id
 	JOIN users c ON c.id = sh.created_by
-	LEFT JOIN users t ON t.id = sh.target_user `
+	LEFT JOIN users t ON t.id = sh.target_user
+	LEFT JOIN groups g ON g.id = sh.target_group `
+
+// receivedBy : condition « ce partage est destiné à l'utilisateur param », seul ou par un groupe.
+func receivedBy(param string) string {
+	return `(sh.target_user = ` + param + ` OR (sh.created_by <> ` + param + ` AND EXISTS (SELECT 1 FROM group_members gm
+		WHERE gm.group_id = sh.target_group AND gm.user_id = ` + param + `)))`
+}
 
 // shares charge des partages et calcule leur état réel à partir du disque.
 func (s *Server) shares(ctx context.Context, where string, args ...any) ([]share, error) {
@@ -66,7 +75,7 @@ func (s *Server) shares(ctx context.Context, where string, args ...any) ([]share
 		var sh share
 		var kind, dir string
 		if err := rows.Scan(&sh.ID, &sh.SpaceID, &sh.SpaceName, &sh.Path, &sh.Dir, &sh.CreatedBy, &sh.Target,
-			&sh.Token, &sh.HasPassword, &sh.Expires, &sh.CanWrite, &sh.inode, &sh.passwordHash, &sh.trashed,
+			&sh.Group, &sh.Token, &sh.HasPassword, &sh.Expires, &sh.CanWrite, &sh.inode, &sh.passwordHash, &sh.trashed,
 			&sh.authorOK, &kind, &dir); err != nil {
 			return nil, err
 		}
@@ -107,7 +116,7 @@ func (s *Server) resolveShare(r *http.Request, u user, id, p string, write bool)
 	if err != nil {
 		return l, errBadInput
 	}
-	list, err := s.shares(r.Context(), `WHERE sh.id = $1 AND sh.target_user = $2`, n, u.ID)
+	list, err := s.shares(r.Context(), `WHERE sh.id = $1 AND `+receivedBy("$2"), n, u.ID)
 	if err != nil {
 		return l, err
 	}
@@ -232,7 +241,8 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 	var in struct {
 		shareSettings
 		Path     string `json:"path"`
-		Username string `json:"username"` // vide = lien public
+		Username string `json:"username"` // personne
+		Group    string `json:"group"`    // ou groupe ; les deux vides = lien public
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -259,9 +269,24 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 	if err != nil {
 		return err
 	}
-	var target *int64
+	var target, targetGroup *int64
 	var token, hash *string
-	if in.Username == "" {
+	label := in.Username
+	if in.Group != "" {
+		var id int64
+		if err := s.DB.QueryRow(r.Context(), `SELECT id FROM groups WHERE name = $1`, in.Group).Scan(&id); err != nil {
+			return err
+		}
+		var exists bool
+		if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM shares WHERE space_id = $1 AND path = $2
+			AND target_group = $3 AND trash_id IS NULL)`, sp.ID, p, id).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return fail(http.StatusConflict, "déjà partagé avec ce groupe")
+		}
+		targetGroup, label = &id, "le groupe "+in.Group
+	} else if in.Username == "" {
 		if in.CanWrite {
 			return fail(http.StatusBadRequest, "un lien public est toujours en lecture seule")
 		}
@@ -289,11 +314,15 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 		target = &id
 	}
 	if _, err := s.DB.Exec(r.Context(), `INSERT INTO shares
-		(space_id, path, is_dir, inode, created_by, target_user, token, password_hash, expires_at, can_write)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		sp.ID, p, info.IsDir(), storage.Inode(info), u.ID, target, token, hash, expires, in.CanWrite); err != nil {
+		(space_id, path, is_dir, inode, created_by, target_user, token, password_hash, expires_at, can_write, target_group)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		sp.ID, p, info.IsDir(), storage.Inode(info), u.ID, target, token, hash, expires, in.CanWrite, targetGroup); err != nil {
 		return err
 	}
+	if label == "" {
+		label = "un lien public"
+	}
+	s.record(r.Context(), sp.ID, p, u.ID, "shared", label)
 	w.WriteHeader(http.StatusCreated)
 	return nil
 }
@@ -327,7 +356,7 @@ func (s *Server) myShares(w http.ResponseWriter, r *http.Request, u user) error 
 }
 
 func (s *Server) sharedWithMe(w http.ResponseWriter, r *http.Request, u user) error {
-	list, err := s.shares(r.Context(), `WHERE sh.target_user = $1 ORDER BY sh.created_at DESC`, u.ID)
+	list, err := s.shares(r.Context(), `WHERE `+receivedBy("$1")+` ORDER BY sh.created_at DESC`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -378,6 +407,7 @@ func (s *Server) updateShare(w http.ResponseWriter, r *http.Request, u user) err
 		sh.ID, in.CanWrite, expires, keep, hash); err != nil {
 		return err
 	}
+	s.record(r.Context(), sh.SpaceID, sh.Path, u.ID, "share-updated", sh.Target)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -390,6 +420,7 @@ func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request, u user) err
 	if _, err := s.DB.Exec(r.Context(), `DELETE FROM shares WHERE id = $1`, sh.ID); err != nil {
 		return err
 	}
+	s.record(r.Context(), sh.SpaceID, sh.Path, u.ID, "unshared", sh.Target)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

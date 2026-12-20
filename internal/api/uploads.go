@@ -188,9 +188,11 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) err
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return err
 	}
-	if _, err := s.Store.Place(data, target); err != nil {
+	final, err := s.Store.Place(data, target)
+	if err != nil {
 		return err
 	}
+	s.record(r.Context(), l.Space, path.Join(path.Dir(l.Path), filepath.Base(final)), u.ID, "uploaded", "")
 	s.uploads.Delete(id)
 	return os.Remove(info)
 }

@@ -13,6 +13,10 @@ identifiants de code en anglais.
   droits, corbeille (plus tard : index de recherche, albums).
 - Un « espace » = un dossier racine + des membres. Deux types : `files` et `photos`,
   bien séparés dans l'interface. Le mot « espace » n'apparaît pas côté Photos.
+- Groupes (créés par l'administrateur) : des personnes, avec au choix un dossier partagé et une
+  photothèque ; on peut partager avec un groupe. `members` est recopié depuis `group_members`.
+  Un compte se désactive, il ne se supprime pas.
+- L'historique (`activity`) suit les fichiers déplacés ; il ignore les changements faits sur le disque.
 - Pas de synchronisation téléphone ni de client mobile ; site responsive avec upload facile.
 - Métadonnées photo écrites dans les fichiers (sidecar .xmp pour RAW et certaines vidéos).
 - OnlyOffice pour l'édition collaborative.

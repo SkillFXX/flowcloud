@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/auth"
-	"flowcloud/internal/storage"
 )
 
 const (
@@ -65,7 +64,7 @@ func (s *Server) currentUser(r *http.Request) (user, error) {
 	c, err := r.Cookie(cookieName)
 	if err == nil {
 		err = s.DB.QueryRow(r.Context(), `SELECT u.id, u.username, u.is_admin FROM sessions s
-			JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+			JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.disabled`,
 			auth.HashToken(c.Value)).Scan(&u.ID, &u.Username, &u.Admin)
 	}
 	if err != nil {
@@ -179,7 +178,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id int64
 	var hash string
-	err := s.DB.QueryRow(r.Context(), `SELECT id, password_hash FROM users WHERE username = $1`,
+	err := s.DB.QueryRow(r.Context(), `SELECT id, password_hash FROM users WHERE username = $1 AND NOT disabled`,
 		strings.ToLower(c.Username)).Scan(&id, &hash)
 	if err != nil || !auth.CheckPassword(hash, c.Password) {
 		s.logins.add(key)
@@ -204,11 +203,17 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin FROM users ORDER BY username`)
+	rows, err := s.DB.Query(r.Context(), `SELECT id, username, is_admin, disabled FROM users ORDER BY username`)
 	if err != nil {
 		return err
 	}
-	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[user])
+	type account struct {
+		ID       int64  `json:"id"`
+		Username string `json:"username"`
+		Admin    bool   `json:"admin"`
+		Disabled bool   `json:"disabled"`
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[account])
 	if err != nil {
 		return err
 	}
@@ -280,106 +285,4 @@ func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) erro
 		return err
 	}
 	return writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) createSpace(w http.ResponseWriter, r *http.Request, u user) error {
-	var in struct{ Name, Kind string }
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	in.Name = strings.TrimSpace(in.Name)
-	if !storage.ValidName(in.Name) || strings.HasPrefix(in.Name, ".") || (in.Kind != "files" && in.Kind != "photos") {
-		return errBadInput
-	}
-	// Le dossier porte le nom de l'espace ; le préfixe évite de heurter un nom d'utilisateur.
-	dir := "Équipe - " + in.Name
-	err := s.tx(r.Context(), func(tx pgx.Tx) error {
-		var id int64
-		if err := tx.QueryRow(r.Context(), `INSERT INTO spaces (kind, name, dir) VALUES ($1, $2, $3) RETURNING id`,
-			in.Kind, in.Name, dir).Scan(&id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(r.Context(), `INSERT INTO members VALUES ($1, $2, 'manager')`, id, u.ID); err != nil {
-			return err
-		}
-		return os.MkdirAll(s.Store.SpaceRoot(in.Kind, dir), 0o750)
-	})
-	if err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusCreated)
-	return nil
-}
-
-type member struct {
-	Username string `json:"username"`
-	Role     string `json:"role"`
-}
-
-func (s *Server) listMembers(w http.ResponseWriter, r *http.Request, u user) error {
-	sp, err := s.spaceFor(r, u, false)
-	if err != nil {
-		return err
-	}
-	rows, err := s.DB.Query(r.Context(), `SELECT u.username, m.role FROM members m
-		JOIN users u ON u.id = m.user_id WHERE m.space_id = $1 ORDER BY u.username`, sp.ID)
-	if err != nil {
-		return err
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[member])
-	if err != nil {
-		return err
-	}
-	return writeJSON(w, http.StatusOK, out)
-}
-
-// setMember ajoute, modifie ou (rôle vide) retire un membre.
-func (s *Server) setMember(w http.ResponseWriter, r *http.Request, u user) error {
-	sp, err := s.spaceFor(r, u, false)
-	if err != nil {
-		return err
-	}
-	if sp.Role != "manager" || sp.Personal {
-		return errForbidden
-	}
-	var in member
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	err = s.tx(r.Context(), func(tx pgx.Tx) error {
-		ctx := r.Context()
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM spaces WHERE id = $1 FOR UPDATE`, sp.ID); err != nil {
-			return err
-		}
-		var id int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE username = $1`, in.Username).Scan(&id); err != nil {
-			return err
-		}
-		switch in.Role {
-		case "":
-			_, err = tx.Exec(ctx, `DELETE FROM members WHERE space_id = $1 AND user_id = $2`, sp.ID, id)
-		case "viewer", "editor", "manager":
-			_, err = tx.Exec(ctx, `INSERT INTO members VALUES ($1, $2, $3)
-				ON CONFLICT (space_id, user_id) DO UPDATE SET role = $3`, sp.ID, id, in.Role)
-		default:
-			return errBadInput
-		}
-		if err != nil {
-			return err
-		}
-		var managed bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM members WHERE space_id = $1 AND role = 'manager')`,
-			sp.ID).Scan(&managed); err != nil {
-			return err
-		}
-		if !managed {
-			return fail(http.StatusConflict, "il faut garder au moins un gestionnaire")
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
-	return nil
 }

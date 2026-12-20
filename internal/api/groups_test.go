@@ -1,0 +1,103 @@
+package api
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestGroupsAccountsDetails(t *testing.T) {
+	newClient, data := setupTest(t)
+	admin, bob, carol := newClient(), newClient(), newClient()
+	const pw = "test-password-123"
+	admin.want(204, "POST", "/api/setup", map[string]any{"username": "admin", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"username": "bob", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"username": "carol", "password": pw})
+	login := func(c client, name, password string, code int) {
+		c.want(code, "POST", "/api/login", map[string]any{"username": name, "password": password})
+	}
+	login(bob, "bob", pw, 204)
+	login(carol, "carol", pw, 204)
+
+	// Groupes : réservés à l'administrateur.
+	bob.want(403, "POST", "/api/groups", map[string]any{"name": "Asso"})
+	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Asso"})
+	admin.want(409, "POST", "/api/groups", map[string]any{"name": "Asso"})
+	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "bob", "role": "editor"})
+	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "files", "enabled": true})
+	// espaces : 1-2 admin, 3-4 bob, 5-6 carol, 7 = dossier du groupe
+	bob.want(200, "GET", "/api/spaces/7/files", nil)
+	carol.want(404, "GET", "/api/spaces/7/files", nil)
+	admin.want(404, "GET", "/api/spaces/7/files", nil) // administrateur, mais pas membre
+
+	// Partage vers un groupe : suit la composition du groupe.
+	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Voisins"})
+	admin.want(201, "POST", "/api/spaces/1/folders", map[string]any{"path": "Plans"})
+	admin.want(201, "POST", "/api/spaces/1/shares", map[string]any{"path": "Plans", "group": "Voisins"})
+	admin.want(409, "POST", "/api/spaces/1/shares", map[string]any{"path": "Plans", "group": "Voisins"})
+	carol.want(404, "GET", "/api/spaces/p1/files", nil)
+	admin.want(204, "PUT", "/api/groups/3/members", map[string]any{"username": "carol", "role": "viewer"})
+	carol.want(200, "GET", "/api/spaces/p1/files", nil)
+	if out := carol.want(200, "GET", "/api/shared-with-me", nil); !strings.Contains(out, "Plans") {
+		t.Errorf("partagé avec moi : %s", out)
+	}
+	bob.want(404, "GET", "/api/spaces/p1/files", nil)
+
+	// Détails et historique : suivent le fichier, rien pour un destinataire.
+	admin.want(201, "POST", "/api/spaces/1/folders", map[string]any{"path": "Plans/a"})
+	admin.want(204, "POST", "/api/spaces/1/move", map[string]any{"from": "Plans/a", "to": "Plans/b"})
+	var d struct {
+		Role     string
+		Folders  int
+		Access   []member
+		Activity []event
+	}
+	json.Unmarshal([]byte(admin.want(200, "GET", "/api/spaces/1/details?path=Plans", nil)), &d)
+	if d.Folders != 1 || len(d.Access) != 1 || len(d.Activity) < 3 || d.Activity[0].Action != "moved" || d.Activity[0].User != "admin" {
+		t.Errorf("détails : %+v", d)
+	}
+	json.Unmarshal([]byte(carol.want(200, "GET", "/api/spaces/p1/details?path=", nil)), &d)
+	if d.Role != "viewer" || len(d.Access) != 0 || len(d.Activity) != 0 {
+		t.Errorf("détails côté destinataire : %+v", d)
+	}
+	admin.want(204, "DELETE", "/api/spaces/1/files?path=Plans%2Fb", nil)
+	var trash []struct{ ID int64 }
+	json.Unmarshal([]byte(admin.want(200, "GET", "/api/spaces/1/trash", nil)), &trash)
+	admin.want(201, "POST", "/api/spaces/1/folders", map[string]any{"path": "Plans/b"})
+	json.Unmarshal([]byte(admin.want(200, "GET", "/api/spaces/1/details?path=Plans%2Fb", nil)), &d)
+	if len(d.Activity) != 1 {
+		t.Errorf("un nouveau dossier ne doit pas hériter de l'historique : %+v", d.Activity)
+	}
+
+	// Téléchargement d'une sélection.
+	os.WriteFile(filepath.Join(data, "files", "admin", "note.txt"), []byte("x"), 0o640)
+	zip := admin.want(200, "GET", "/api/spaces/1/zip?path=&name=Plans&name=note.txt", nil)
+	if !strings.Contains(zip, "Plans/b/") || !strings.Contains(zip, "note.txt") {
+		t.Error("archive incomplète")
+	}
+	bob.want(404, "GET", "/api/spaces/1/zip?path=&name=note.txt", nil)
+	admin.want(400, "GET", "/api/spaces/1/zip?path=&name=..", nil)
+
+	// Un dossier de groupe non vide ne disparaît pas.
+	os.WriteFile(filepath.Join(data, "files", "Équipe - Asso", "x.txt"), []byte("x"), 0o640)
+	admin.want(409, "PUT", "/api/groups/1/folders", map[string]any{"kind": "files", "enabled": false})
+	admin.want(409, "DELETE", "/api/groups/1", nil)
+	admin.want(204, "DELETE", "/api/groups/3", nil)
+	carol.want(404, "GET", "/api/spaces/p1/files", nil)
+
+	// Mots de passe et désactivation.
+	bob.want(403, "PUT", "/api/users/3", map[string]any{"password": "autre-mot-de-passe"})
+	admin.want(400, "PUT", "/api/users/1", map[string]any{"admin": false})
+	bob.want(400, "PUT", "/api/account/password", map[string]any{"current": "faux", "password": "nouveau-mot-de-passe"})
+	bob.want(204, "PUT", "/api/account/password", map[string]any{"current": pw, "password": "nouveau-mot-de-passe"})
+	bob.want(200, "GET", "/api/spaces", nil)
+	admin.want(204, "PUT", "/api/users/2", map[string]any{"password": "encore-un-autre-mdp"})
+	bob.want(401, "GET", "/api/spaces", nil)
+	login(bob, "bob", "nouveau-mot-de-passe", 401)
+	login(bob, "bob", "encore-un-autre-mdp", 204)
+	admin.want(204, "PUT", "/api/users/2", map[string]any{"disabled": true})
+	bob.want(401, "GET", "/api/spaces", nil)
+	login(bob, "bob", "encore-un-autre-mdp", 401)
+}

@@ -1,7 +1,7 @@
 <script>
 	import {
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
-		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X
+		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info
 	} from '@lucide/svelte';
 	import { api, join, upload, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
 	import { shell } from './shell.svelte.js';
@@ -9,6 +9,7 @@
 	import Menu from './Menu.svelte';
 	import FileIcon from './FileIcon.svelte';
 	import SharePanel from './SharePanel.svelte';
+	import Details from './Details.svelte';
 
 	let { space, path, navigate } = $props();
 	let entries = $state([]);
@@ -24,6 +25,8 @@
 	let view = $state(localStorage.getItem('view') || 'grid');
 	let sort = $state(localStorage.getItem('sort') || 'name');
 	let filePicker, dirPicker;
+	let details = $state(null); // nom de l'élément dont le panneau est ouvert
+	let version = $state(0); // le panneau se recharge quand le dossier change
 
 	const canWrite = $derived(space.role !== 'viewer');
 	// Un élément reçu en partage ne peut pas être repartagé.
@@ -47,6 +50,8 @@
 			const list = await api('GET', `/spaces/${s}/files?path=${encodeURIComponent(p)}`);
 			if (s !== space.id || p !== path) return; // réponse périmée
 			entries = list;
+			version++;
+			if (details && !list.some((e) => e.name === details)) details = null;
 			error = '';
 		} catch (e) {
 			entries = [];
@@ -60,6 +65,7 @@
 		path;
 		selected = [];
 		moving = [];
+		details = null;
 		loading = true;
 		refresh();
 	});
@@ -77,6 +83,37 @@
 	$effect(() => {
 		shell.actions = canWrite ? newItems() : [];
 		return () => (shell.actions = []);
+	});
+
+	const zipUrl = (names) =>
+		`/api/spaces/${space.id}/zip?${new URLSearchParams([['path', path], ...names.map((n) => ['name', n])])}`;
+
+	// Un seul fichier se télécharge tel quel ; un dossier ou plusieurs éléments en ZIP.
+	function downloadUrl(names) {
+		if (names.length > 1) return zipUrl(names);
+		return contentUrl(space.id, join(path, names[0]), true);
+	}
+
+	// Barre de sélection, affichée dans l'en-tête de la page.
+	$effect(() => {
+		const names = [...selected];
+		const one = names.length === 1 && entries.find((e) => e.name === names[0]);
+		shell.selection = names.length
+			? {
+					count: names.length,
+					clear: () => (selected = []),
+					actions: [
+						one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(one) },
+						{ label: 'Télécharger', icon: Download, href: downloadUrl(names) },
+						one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry: one }) },
+						one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: one.name, name: one.name }) },
+						one && { label: 'Détails', icon: Info, run: () => (details = one.name) },
+						canWrite && { label: 'Déplacer', icon: FolderInput, run: () => startMove(names) },
+						canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }
+					].filter(Boolean)
+				}
+			: null;
+		return () => (shell.selection = null);
 	});
 
 	async function run(action) {
@@ -100,6 +137,8 @@
 
 	function toggle(name) {
 		selected = selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name];
+		// Panneau ouvert : il suit l'élément sélectionné.
+		if (details && selected.length === 1) details = selected[0];
 	}
 
 	// Clic simple : ouvrir. Ctrl ou Maj, ou sélection en cours : ajouter à la sélection.
@@ -121,11 +160,12 @@
 		const one = names.length === 1;
 		showMenu(event, [
 			one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(entry) },
-			one && {
-				label: entry.dir ? 'Télécharger en ZIP' : 'Télécharger',
+			{
+				label: entry.dir || !one ? 'Télécharger en ZIP' : 'Télécharger',
 				icon: Download,
-				href: contentUrl(space.id, join(path, entry.name), true)
+				href: downloadUrl(names)
 			},
+			one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) },
 			one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
 			one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
 			{ label: selected.includes(entry.name) ? 'Désélectionner' : 'Sélectionner', icon: Check, run: () => toggle(entry.name) },
@@ -340,9 +380,6 @@
 		</nav>
 		<div class="card tools">
 			<button class="icon" title="Actualiser" aria-label="Actualiser" onclick={refresh}><RefreshCw size={18} /></button>
-			{#if entries.length}
-				<a class="button icon" title="Télécharger en ZIP" aria-label="Télécharger en ZIP" href={contentUrl(space.id, path, true)}><Download size={18} /></a>
-			{/if}
 		</div>
 		<div class="card tools">
 			<button
@@ -367,19 +404,9 @@
 		</div>
 	</div>
 
-	{#if selected.length}
-		<div class="selection">
-			<button class="icon" aria-label="Annuler la sélection" onclick={() => (selected = [])}><X size={18} /></button>
-			<strong>{selected.length} sélectionné(s)</strong>
-			{#if canWrite}
-				<button onclick={() => startMove([...selected])}><FolderInput size={18} />Déplacer</button>
-				<button class="danger" onclick={() => remove([...selected])}><Trash2 size={18} />Corbeille</button>
-			{/if}
-		</div>
-	{/if}
-
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
+	<div class="main">
 	<section
 		class={{ content: true, dragging, list: view === 'list' }}
 		aria-label="Contenu du dossier"
@@ -407,6 +434,18 @@
 			</div>
 		{/if}
 	</section>
+	{#if details}
+		<Details
+			{space}
+			path={join(path, details)}
+			name={details}
+			{version}
+			{canShare}
+			onshare={() => (dialog = { type: 'share', entry: entries.find((e) => e.name === details) })}
+			onclose={() => (details = null)}
+		/>
+	{/if}
+	</div>
 </div>
 
 {#if transfers.length}
@@ -480,8 +519,7 @@
 		gap: 0.7rem;
 	}
 	.crumbs,
-	.tools,
-	.selection {
+	.tools {
 		display: flex;
 		align-items: center;
 		padding: 0.25rem 0.4rem;
@@ -497,19 +535,19 @@
 	.tools button.link {
 		border: 0;
 	}
-	.selection {
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		background: var(--accent-soft);
-		border-radius: var(--radius);
-	}
 	.over {
 		outline: 2px solid var(--accent);
 		background: var(--accent-soft) !important;
 	}
-	.content {
+	.main {
 		flex: 1;
+		display: flex;
+		gap: 0.7rem;
 		min-height: 60dvh;
+	}
+	.content {
+		min-width: 0;
+		flex: 1;
 		background: var(--panel);
 		border: 1px solid var(--line);
 		border-radius: var(--radius);

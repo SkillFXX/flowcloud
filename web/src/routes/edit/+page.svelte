@@ -1,49 +1,146 @@
 <script>
+	// Un fichier ouvert dans l'application : éditeur OnlyOffice ou aperçu, avec retour en haut à gauche.
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.js';
+	import { ArrowLeft, Download } from '@lucide/svelte';
+	import { api, contentUrl } from '#lib/api.js';
+	import FileIcon from '#lib/FileIcon.svelte';
 
+	const q = page.url.searchParams;
+	const space = q.get('space');
+	const path = q.get('path') ?? '';
+	const name = q.get('name') || path.split('/').pop();
+
+	const office = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i.test(name);
+	const image = /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);
+	const video = /\.(mp4|webm|m4v|mov)$/i.test(name);
+	const audio = /\.(mp3|ogg|wav|m4a|flac)$/i.test(name);
+	const framed = /\.(pdf|txt)$/i.test(name);
+
+	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : 'none');
 	let error = $state('');
+
+	// Retour à la vue d'où l'on vient ; à défaut (lien direct), à l'accueil.
+	let came = false;
+	const back = () => (came ? history.back() : goto('/'));
 
 	const loadScript = (src) =>
 		new Promise((ok, ko) => {
+			if (window.DocsAPI) return ok();
 			const el = document.createElement('script');
 			el.src = src;
 			el.onload = ok;
-			el.onerror = () => ko(new Error('OnlyOffice est injoignable.'));
+			el.onerror = () => (el.remove(), ko(new Error('OnlyOffice est injoignable.')));
 			document.head.append(el);
 		});
 
 	onMount(() => {
+		came = history.length > 1;
+		document.title = name;
 		let editor;
-		const q = page.url.searchParams;
-		(async () => {
-			const space = encodeURIComponent(q.get('space'));
-			const { server, config } = await api('GET', `/spaces/${space}/editor?path=${encodeURIComponent(q.get('path') ?? '')}`);
-			document.title = config.document.title;
-			await loadScript(`${server}/web-apps/apps/api/documents/api.js`);
-			editor = new window.DocsAPI.DocEditor('editor', {
-				...config,
-				width: '100%',
-				height: '100%',
-				type: matchMedia('(max-width: 45rem)').matches ? 'mobile' : 'desktop'
-			});
-		})().catch((e) => (error = e.message));
-		return () => editor?.destroyEditor();
+		let left = false;
+		if (office) {
+			(async () => {
+				const status = await api('GET', '/status');
+				if (!status.office) return (kind = 'none');
+				const { server, config } = await api('GET', `/spaces/${encodeURIComponent(space)}/editor?path=${encodeURIComponent(path)}`);
+				await loadScript(`${server}/web-apps/apps/api/documents/api.js`);
+				if (left) return;
+				editor = new window.DocsAPI.DocEditor('editor', {
+					...config,
+					width: '100%',
+					height: '100%',
+					type: matchMedia('(max-width: 45rem)').matches ? 'mobile' : 'desktop'
+				});
+			})().catch((e) => (error = e.message));
+		}
+		return () => {
+			left = true;
+			editor?.destroyEditor();
+			document.title = 'FlowCloud';
+		};
 	});
 </script>
 
-<div class="frame">
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	<div id="editor"></div>
+<div class="page">
+	<header>
+		<button class="icon" aria-label="Retour" title="Retour" onclick={back}><ArrowLeft size={22} /></button>
+		<FileIcon {name} />
+		<strong>{name}</strong>
+		<a class="button icon" aria-label="Télécharger" title="Télécharger" href={contentUrl(space, path, true)}><Download size={20} /></a>
+	</header>
+	<div class="body">
+		{#if error}<p class="error" role="alert">{error}</p>{/if}
+		{#if kind === 'office'}
+			<div class="frame"><div id="editor"></div></div>
+		{:else if kind === 'image'}
+			<img src={contentUrl(space, path)} alt={name} />
+		{:else if kind === 'video'}
+			<!-- svelte-ignore a11y_media_has_caption -->
+			<video src={contentUrl(space, path)} controls autoplay></video>
+		{:else if kind === 'audio'}
+			<audio src={contentUrl(space, path)} controls autoplay></audio>
+		{:else if kind === 'frame'}
+			<iframe src={contentUrl(space, path)} title={name}></iframe>
+		{:else}
+			<div class="none">
+				<FileIcon {name} size={56} />
+				<p class="muted">Pas d’aperçu pour ce type de fichier.</p>
+				<a class="button primary" href={contentUrl(space, path, true)}>Télécharger</a>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
-	.frame {
+	.page {
+		display: flex;
+		flex-direction: column;
 		height: 100dvh;
 	}
-	p {
-		padding: 1rem;
-		margin: 0;
+	header {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0.45rem 0.8rem;
+		background: var(--panel);
+		border-bottom: 1px solid var(--line);
+	}
+	strong {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		font-weight: 500;
+	}
+	.body {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.frame,
+	iframe {
+		width: 100%;
+		height: 100%;
+		border: 0;
+	}
+	iframe {
+		background: white;
+	}
+	img,
+	video {
+		max-width: 100%;
+		max-height: 100%;
+		object-fit: contain;
+	}
+	.none {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
 	}
 </style>

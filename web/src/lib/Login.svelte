@@ -1,5 +1,6 @@
 <script>
 	import { api } from './api.js';
+	import Logo from './Logo.svelte';
 	let { setup, ondone } = $props();
 	let username = $state('');
 	let password = $state('');
@@ -19,7 +20,8 @@
 
 <main>
 	<form onsubmit={submit}>
-		<h1>FlowCloud</h1>
+		<h1><Logo size={44} /></h1>
+		<h2>{setup ? 'Bienvenue' : 'Connectez-vous à votre compte'}</h2>
 		{#if setup}<p class="muted">Première utilisation : créez le compte administrateur.</p>{/if}
 		<input type="text" placeholder="Nom d'utilisateur" autocomplete="username" autocapitalize="none" required bind:value={username} />
 		<input type="password" placeholder="Mot de passe" autocomplete={setup ? 'new-password' : 'current-password'} required bind:value={password} />
@@ -36,7 +38,7 @@
 		padding: 1rem;
 	}
 	form {
-		width: min(21rem, 100%);
+		width: min(26rem, 100%);
 		display: flex;
 		flex-direction: column;
 		gap: 0.8rem;
@@ -47,7 +49,14 @@
 	}
 	h1 {
 		margin: 0;
-		text-align: center;
+		text-align: left;
+	}
+	h2 {
+		margin: 0.4rem 0;
+		font-size: 1.2rem;
+	}
+	input {
+		min-height: 3.2rem !important;
 	}
 	p {
 		margin: 0;

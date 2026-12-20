@@ -99,6 +99,8 @@ func (s *Server) Handler() http.Handler {
 
 	auth("GET /api/spaces/{space}/files", s.listFiles)
 	auth("GET /api/spaces/{space}/content", s.content)
+	auth("GET /api/spaces/{space}/thumb", s.fileThumb)
+	auth("GET /api/storage", s.diskUsage)
 	auth("POST /api/spaces/{space}/folders", s.makeFolder)
 	auth("POST /api/spaces/{space}/move", s.move)
 	auth("DELETE /api/spaces/{space}/files", s.remove)

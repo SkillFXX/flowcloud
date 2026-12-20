@@ -1,4 +1,5 @@
 <script>
+	import { ArrowLeft, ChevronLeft, ChevronRight, Download, FolderPlus, Info, Pencil, Send, Trash2 } from '@lucide/svelte';
 	import InfoEditor from './InfoEditor.svelte';
 	import PhotoActions from './PhotoActions.svelte';
 
@@ -37,15 +38,15 @@
 
 <dialog {@attach open} {onclose} onkeydown={key}>
 	<header>
-		<button onclick={onclose}>✕ Fermer</button>
+		<button class="icon" aria-label="Retour" title="Retour" onclick={onclose}><ArrowLeft size={22} /></button>
 		<span>{name}</span>
 		{#if item}
-			<button onclick={() => (info = !info)}>Infos</button>
-			{#if canWrite && item.writable}<button onclick={() => (dialog = 'edit')}>Modifier</button>{/if}
-			{#if canWrite}<button onclick={() => (dialog = 'album')}>+ Album</button>{/if}
-			<button onclick={() => (dialog = 'transfer')}>Vers…</button>
-			<a class="button" href="/api/media/{item.id}/original?download=1">Télécharger</a>
-			{#if canWrite}<button class="danger" onclick={remove}>Corbeille</button>{/if}
+			<button onclick={() => (info = !info)}><Info size={17} />Infos</button>
+			{#if canWrite && item.writable}<button onclick={() => (dialog = 'edit')}><Pencil size={17} />Modifier</button>{/if}
+			{#if canWrite}<button onclick={() => (dialog = 'album')}><FolderPlus size={17} />Album</button>{/if}
+			<button onclick={() => (dialog = 'transfer')}><Send size={17} />Vers…</button>
+			<a class="button" href="/api/media/{item.id}/original?download=1"><Download size={17} />Télécharger</a>
+			{#if canWrite}<button class="danger" onclick={remove}><Trash2 size={17} />Corbeille</button>{/if}
 		{/if}
 	</header>
 	{#if error}<p class="error">{error}</p>{/if}
@@ -60,8 +61,8 @@
 				<img src="/api/media/{item.id}/preview?v={item.v}" alt={name} />
 			{/if}
 		{/key}
-		{#if hasPrevious}<button class="nav left" aria-label="Précédente" onclick={() => onmove(-1)}>‹</button>{/if}
-		{#if hasNext}<button class="nav right" aria-label="Suivante" onclick={() => onmove(1)}>›</button>{/if}
+		{#if hasPrevious}<button class="nav left" aria-label="Précédente" onclick={() => onmove(-1)}><ChevronLeft size={24} /></button>{/if}
+		{#if hasNext}<button class="nav right" aria-label="Suivante" onclick={() => onmove(1)}><ChevronRight size={24} /></button>{/if}
 	</div>
 	{#if info && item}
 		<dl>
@@ -139,7 +140,10 @@
 	.nav {
 		position: absolute;
 		top: 45%;
-		font-size: 1.6rem;
+		width: 2.8rem;
+		height: 2.8rem;
+		padding: 0;
+		border-radius: 999px;
 		opacity: 0.75;
 	}
 	.left {

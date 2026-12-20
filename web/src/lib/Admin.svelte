@@ -1,4 +1,5 @@
 <script>
+	import { Folder, Image } from '@lucide/svelte';
 	import { api } from './api.js';
 	let { spaces, onchange } = $props();
 	let users = $state([]);
@@ -89,7 +90,7 @@
 		<button class="primary">Créer</button>
 	</form>
 	<div class="row">
-		{#each teams as s}<button class={{ primary: team?.id === s.id }} onclick={() => choose(s)}>{s.kind === 'photos' ? '🖼️' : '📁'} {s.name}</button>{/each}
+		{#each teams as s}<button class={{ primary: team?.id === s.id }} onclick={() => choose(s)}>{#if s.kind === 'photos'}<Image size={17} />{:else}<Folder size={17} />{/if}{s.name}</button>{/each}
 	</div>
 	{#if team}
 		<h4>Membres de « {team.name} »</h4>
@@ -117,10 +118,7 @@
 
 <style>
 	.card {
-		background: var(--panel);
-		border: 1px solid var(--line);
-		border-radius: 12px;
-		padding: 1rem 1.2rem;
+		padding: 0.2rem 1.2rem 0.8rem;
 		margin-bottom: 1rem;
 	}
 	form,

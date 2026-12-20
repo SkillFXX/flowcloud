@@ -1,6 +1,7 @@
 <script>
 	import { api, upload } from './api.js';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { CheckSquare, ImagePlus, Play, RefreshCw, X } from '@lucide/svelte';
 	import Viewer from './Viewer.svelte';
 	import PhotoActions from './PhotoActions.svelte';
 
@@ -212,9 +213,9 @@
 <div class="photos">
 	<header>
 		<h2>{album ? album.name : space.name}</h2>
-		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? 'Annuler' : 'Sélectionner'}</button>
+		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{#if selecting}<X size={17} />Annuler{:else}<CheckSquare size={17} />Sélectionner{/if}</button>
 		{#if canWrite && !album}
-			<label class="button primary">Ajouter des photos<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
+			<label class="button primary"><ImagePlus size={18} />Ajouter des photos<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
 		{/if}
 		{#if months.length > 1}
 			<select aria-label="Aller à une date" onchange={(e) => (jump(e.target.value), (e.target.value = ''))}>
@@ -222,7 +223,7 @@
 				{#each months as m}<option value={m.month}>{monthName(m.month)} ({m.count})</option>{/each}
 			</select>
 		{/if}
-		{#if admin && !album}<button onclick={rescan}>Rescanner</button>{/if}
+		{#if admin && !album}<button onclick={rescan}><RefreshCw size={17} />Rescanner</button>{/if}
 	</header>
 	{#if selecting}
 		<div class="selection">
@@ -265,7 +266,7 @@
 					>
 						{#if item}
 							<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-							{#if item.video}<span>▶ {duration(item.duration)}</span>{/if}
+							{#if item.video}<span><Play size={11} fill="white" /> {duration(item.duration)}</span>{/if}
 						{/if}
 					</button>
 				{/each}
@@ -320,7 +321,8 @@
 		position: absolute;
 		padding: 0;
 		border: 0;
-		border-radius: 4px;
+		border-radius: 8px;
+		min-height: 0;
 		overflow: hidden;
 		background: var(--line);
 	}

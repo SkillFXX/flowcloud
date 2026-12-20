@@ -122,6 +122,23 @@ func Read(ctx context.Context, file string) (Info, error) {
 	return info, nil
 }
 
+// Thumbnail crée une petite vignette (image, vidéo ou première page d'un PDF).
+func Thumbnail(ctx context.Context, file string, video bool, dst string) error {
+	if video {
+		frame := dst + ".frame.jpg"
+		defer os.Remove(frame)
+		if _, err := run(ctx, time.Minute, "ffmpeg", "-v", "error", "-y", "-i", file, "-frames:v", "1", frame); err != nil {
+			return err
+		}
+		file = frame
+	}
+	if _, err := run(ctx, time.Minute, "vipsthumbnail", file, "--size", "400x400>", "-o", dst+"[Q=75]"); err != nil {
+		return err
+	}
+	_, err := os.Stat(dst)
+	return err
+}
+
 // Thumbnails crée la vignette de la grille et l'aperçu plein écran.
 func Thumbnails(ctx context.Context, file string, video bool, small, large string) error {
 	if video {

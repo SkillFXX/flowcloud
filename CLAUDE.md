@@ -22,6 +22,12 @@ identifiants de code en anglais.
 - Un partage vise chemin + inode : toute opération qui déplace ou remplace un fichier dans
   l'application doit mettre à jour `shares` (sinon le partage se rompt).
 
+## Interface
+- Inspirée de Cloudreve : barre latérale, bouton « Nouveau », cartes avec aperçu, thèmes sombre et clair.
+- Roboto (interface), Outfit (marque et titres), icônes Lucide, couleurs dans `web/src/app.css`.
+  Logo : `web/static/favicon.svg`. Pas d'émojis comme icônes.
+- Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour.
+
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
 - Édition : docx, xlsx, pptx. Les autres formats bureautiques sont en lecture seule.

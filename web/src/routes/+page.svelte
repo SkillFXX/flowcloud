@@ -1,8 +1,15 @@
 <script>
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, features } from '#lib/api.js';
+	import {
+		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings, Share2, Sun, Trash2,
+		UsersRound, House, FolderOpen
+	} from '@lucide/svelte';
+	import { api, features, formatSize } from '#lib/api.js';
+	import { shell } from '#lib/shell.svelte.js';
 	import Login from '#lib/Login.svelte';
+	import Logo from '#lib/Logo.svelte';
+	import Menu from '#lib/Menu.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
 	import Admin from '#lib/Admin.svelte';
@@ -14,7 +21,12 @@
 	let status = $state(null);
 	let spaces = $state([]);
 	let received = $state(null);
+	let disk = $state(null);
 	let error = $state('');
+	let drawer = $state(false);
+	let menu = $state(null);
+	let theme = $state(document.documentElement.dataset.theme);
+	let searchInput = $state();
 
 	const params = $derived(page.url.searchParams);
 	const view = $derived(params.get('view') || 'files');
@@ -32,7 +44,10 @@
 		try {
 			status = await api('GET', '/status');
 			features.office = status.office;
-			if (status.user) spaces = await api('GET', '/spaces');
+			if (status.user) {
+				spaces = await api('GET', '/spaces');
+				disk = await api('GET', '/storage');
+			}
 			error = '';
 		} catch (e) {
 			error = e.message;
@@ -43,6 +58,7 @@
 	// Recharge les éléments reçus à chaque navigation : un partage peut apparaître ou disparaître.
 	$effect(() => {
 		page.url.search;
+		drawer = false;
 		if (status?.user) api('GET', '/shared-with-me').then((list) => (received = list), (e) => (error = e.message));
 	});
 	const incoming = $derived(received?.find((r) => `p${r.id}` === params.get('space')));
@@ -56,11 +72,37 @@
 		goto(`?${q}`);
 	}
 
+	function toggleTheme() {
+		theme = theme === 'dark' ? 'light' : 'dark';
+		document.documentElement.dataset.theme = theme;
+		localStorage.setItem('theme', theme);
+	}
+
 	async function logout() {
 		await api('POST', '/logout');
 		location.href = '/';
 	}
+
+	function below(event, items) {
+		const box = event.currentTarget.getBoundingClientRect();
+		menu = { x: box.left, y: box.bottom + 6, items };
+	}
+
+	// « / » place le curseur dans la recherche.
+	function keydown(event) {
+		if (event.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || !searchInput) return;
+		event.preventDefault();
+		searchInput.focus();
+	}
 </script>
+
+<svelte:window onkeydown={keydown} />
+
+{#snippet link(active, Icon, label, onclick)}
+	<button class={{ entry: true, active }} aria-current={active ? 'page' : undefined} {onclick}>
+		<Icon size={19} /><span>{label}</span>
+	</button>
+{/snippet}
 
 {#if error}
 	<p class="error" style="padding:1rem">{error}</p>
@@ -72,133 +114,273 @@
 	{/if}
 {:else if status && space}
 	<div class="layout">
-		<aside>
-			<strong class="brand">FlowCloud</strong>
-			<div class="group muted">Fichiers</div>
-			{#each spaces.filter((s) => s.kind === 'files') as s}
-				<button class={{ active: view === 'files' && space.id === s.id }} onclick={() => navigate({ space: s.id })}>{s.name}</button>
-			{/each}
-			<div class="group muted">Photos</div>
-			{#each spaces.filter((s) => s.kind === 'photos') as s}
-				<button class={{ active: view === 'files' && space.id === s.id }} onclick={() => navigate({ space: s.id })}>{s.name}</button>
-			{/each}
-			<div class="group muted">Partages</div>
-			<button class={{ active: view === 'shared' }} onclick={() => navigate({ view: 'shared' })}>Partagés avec moi</button>
-			<button class={{ active: view === 'shares' }} onclick={() => navigate({ view: 'shares' })}>Mes partages</button>
-			<div class="group muted">{space.name}</div>
-			{#if space.role !== 'viewer'}
-				<button class={{ active: view === 'trash' }} onclick={() => navigate({ view: 'trash' })}>Corbeille</button>
+		{#if drawer}<div class="veil" role="presentation" onclick={() => (drawer = false)}></div>{/if}
+		<aside class={{ open: drawer }}>
+			<div class="brand"><Logo /></div>
+			<nav aria-label="Navigation principale">
+				{#each spaces.filter((s) => s.kind === 'files') as s, i}
+					{@render link(view === 'files' && space.id === s.id, i ? FolderOpen : House, s.name, () => navigate({ space: s.id }))}
+				{/each}
+				<div class="group">Photos</div>
+				{#each spaces.filter((s) => s.kind === 'photos') as s}
+					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
+				{/each}
+				<div class="group">Partages</div>
+				{@render link(view === 'shared', UsersRound, 'Partagés avec moi', () => navigate({ view: 'shared' }))}
+				{@render link(view === 'shares', Share2, 'Mes partages', () => navigate({ view: 'shares' }))}
+				{#if space.role !== 'viewer'}
+					<div class="group"></div>
+					{@render link(view === 'trash', Trash2, 'Corbeille', () => navigate({ view: 'trash' }))}
+				{/if}
+			</nav>
+			{#if disk}
+				<div class="card storage">
+					<strong><HardDrive size={17} />Stockage</strong>
+					<meter min="0" max={disk.total} value={disk.used} aria-label="Occupation du disque"></meter>
+					<span class="muted">{formatSize(disk.used)} sur {formatSize(disk.total)}</span>
+				</div>
 			{/if}
-			<div class="bottom">
-				{#if status.user.admin}<button class={{ active: view === 'admin' }} onclick={() => navigate({ view: 'admin' })}>Administration</button>{/if}
-				<button onclick={logout}>Déconnexion ({status.user.username})</button>
-			</div>
 		</aside>
-		<main>
-			<form class="search" role="search" onsubmit={search} hidden={view === 'files' && space.kind === 'photos'}>
-				<input type="search" name="q" aria-label="Rechercher" placeholder="Rechercher dans les fichiers et leur contenu…" value={q} />
-				<button>Rechercher</button>
-			</form>
-			{#if view === 'search' && q}
-				<Search {q} admin={status.user.admin} {navigate} />
-			{:else if view === 'admin' && status.user.admin}
-				<Admin {spaces} onchange={load} />
-			{:else if view === 'shares'}
-				<MyShares />
-			{:else if view === 'shared' && incoming?.dir}
-				{#key incoming.id}
-					<Explorer
-						space={{ id: `p${incoming.id}`, name: incoming.name, role: incoming.canWrite ? 'editor' : 'viewer', shared: true }}
-						{path}
-						navigate={(to) => navigate({ view: 'shared', space: `p${incoming.id}`, ...to })}
-					/>
-				{/key}
-			{:else if view === 'shared'}
-				{#if received}<SharedWithMe items={received} {navigate} />{/if}
-			{:else if view === 'trash' && space.role !== 'viewer'}
-				<Trash {space} />
-			{:else if space.kind === 'photos'}
-				{#key space.id}
-					<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate}
-						tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
-				{/key}
-			{:else}
-				<Explorer {space} {path} {navigate} />
-			{/if}
-		</main>
+
+		<div class="column">
+			<header>
+				<button class="icon burger" aria-label="Menu" onclick={() => (drawer = true)}><MenuIcon size={22} /></button>
+				{#if shell.actions.length}
+					<button class="primary new" onclick={(e) => below(e, shell.actions)}><Plus size={20} /><span>Nouveau</span></button>
+				{/if}
+				<form class="search" role="search" onsubmit={search}>
+					<SearchIcon size={18} />
+					<input bind:this={searchInput} type="search" name="q" aria-label="Rechercher" placeholder="Rechercher ( / )" value={q} />
+				</form>
+				<button class="icon" aria-label="Changer de thème" title="Thème clair ou sombre" onclick={toggleTheme}>
+					{#if theme === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
+				</button>
+				{#if status.user.admin}
+					<button class="icon" aria-label="Administration" title="Administration" onclick={() => navigate({ view: 'admin' })}><Settings size={20} /></button>
+				{/if}
+				<button
+					class="avatar"
+					aria-label="Compte {status.user.username}"
+					onclick={(e) => below(e, [{ label: `Se déconnecter (${status.user.username})`, icon: LogOut, run: logout }])}
+					>{status.user.username[0].toUpperCase()}</button
+				>
+			</header>
+			<main>
+				{#if view === 'search' && q}
+					<div class="panel"><Search {q} admin={status.user.admin} {navigate} /></div>
+				{:else if view === 'admin' && status.user.admin}
+					<div class="panel"><Admin {spaces} onchange={load} /></div>
+				{:else if view === 'shares'}
+					<div class="panel"><MyShares /></div>
+				{:else if view === 'shared' && incoming?.dir}
+					{#key incoming.id}
+						<Explorer
+							space={{ id: `p${incoming.id}`, name: incoming.name, role: incoming.canWrite ? 'editor' : 'viewer', shared: true }}
+							{path}
+							navigate={(to) => navigate({ view: 'shared', space: `p${incoming.id}`, ...to })}
+						/>
+					{/key}
+				{:else if view === 'shared'}
+					{#if received}<div class="panel"><SharedWithMe items={received} {navigate} /></div>{/if}
+				{:else if view === 'trash' && space.role !== 'viewer'}
+					<div class="panel"><Trash {space} /></div>
+				{:else if space.kind === 'photos'}
+					{#key space.id}
+						<PhotoLibrary {space} {spaces} admin={status.user.admin} {navigate}
+							tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
+					{/key}
+				{:else}
+					<Explorer {space} {path} {navigate} />
+				{/if}
+			</main>
+		</div>
 	</div>
+	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 {/if}
 
 <style>
 	.layout {
 		display: grid;
-		grid-template-columns: 15rem minmax(0, 1fr);
+		grid-template-columns: 16.5rem minmax(0, 1fr);
 		min-height: 100dvh;
 	}
 	aside {
+		position: sticky;
+		top: 0;
+		height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
-		padding: 1rem 0.7rem;
-		background: var(--panel);
-		border-right: 1px solid var(--line);
-	}
-	aside button {
-		text-align: left;
-		border: 0;
-		background: none;
-	}
-	aside button.active {
-		background: var(--accent-soft);
-		color: var(--accent);
+		gap: 0.8rem;
+		padding: 1rem 0.8rem;
+		overflow-y: auto;
 	}
 	.brand {
-		font-size: 1.25rem;
-		padding: 0 0.8rem;
+		display: flex;
+		align-items: center;
+		height: 2.8rem;
+		padding: 0 0.5rem;
+	}
+	nav {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.entry {
+		justify-content: flex-start;
+		gap: 0.9rem;
+		border: 0;
+		border-radius: 999px;
+		padding: 0 1rem;
+		font-weight: 400;
+		text-align: left;
+	}
+	.entry span {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.entry.active {
+		background: var(--accent-soft);
+		font-weight: 500;
 	}
 	.group {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		padding: 1rem 0.8rem 0.2rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+		padding: 0.9rem 1rem 0.2rem;
 	}
-	.bottom {
+	.storage {
 		margin-top: auto;
 		display: flex;
 		flex-direction: column;
+		gap: 0.45rem;
+		padding: 0.8rem 1rem;
+		font-size: 0.85rem;
 	}
-	main {
-		padding: 1.5rem;
-	}
-	.search:not([hidden]) {
+	.storage strong {
 		display: flex;
+		align-items: center;
 		gap: 0.5rem;
-		margin-bottom: 1.2rem;
+		font-weight: 500;
+	}
+	meter {
+		width: 100%;
+		height: 0.55rem;
+	}
+	.column {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: 1rem 1rem 1rem 0.2rem;
+		gap: 0.8rem;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		height: 2.8rem;
+	}
+	.new {
+		height: 100%;
+		padding: 0 1.3rem;
+		border-radius: var(--radius);
+	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		height: 100%;
+		flex: 0 1 28rem;
+		min-width: 0;
+		margin-right: auto;
+		padding: 0 0.9rem;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		color: var(--muted);
+	}
+	.search:focus-within {
+		border-color: var(--accent);
 	}
 	.search input {
 		flex: 1;
 		min-width: 0;
+		min-height: 0;
+		border: 0;
+		outline: 0;
+		background: none;
+		padding: 0;
+		color: var(--text);
 	}
-	@media (max-width: 45rem) {
+	.avatar {
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0;
+		flex: none;
+		border: 0;
+		border-radius: 999px;
+		background: #b4533f;
+		color: white;
+		font-size: 1.1rem;
+	}
+	.avatar:hover {
+		background: #c05d48;
+	}
+	main {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.burger {
+		display: none;
+	}
+	.veil {
+		position: fixed;
+		inset: 0;
+		z-index: 19;
+		background: rgb(0 0 0 / 0.5);
+	}
+	@media (max-width: 55rem) {
 		.layout {
 			display: block;
 		}
 		aside {
-			flex-direction: row;
-			align-items: center;
-			overflow-x: auto;
-			white-space: nowrap;
-			border-right: 0;
-			border-bottom: 1px solid var(--line);
+			position: fixed;
+			left: 0;
+			z-index: 20;
+			width: min(18rem, 85vw);
+			background: var(--bg);
+			transform: translateX(-102%);
+			visibility: hidden;
+			transition: transform 0.2s, visibility 0.2s;
 		}
-		.group {
+		aside.open {
+			transform: none;
+			visibility: visible;
+		}
+		.burger {
+			display: inline-flex;
+		}
+		.column {
+			padding: 0.6rem;
+			min-height: 100dvh;
+		}
+		header {
+			gap: 0.3rem;
+		}
+		.new {
+			position: fixed;
+			right: 1rem;
+			bottom: 1rem;
+			z-index: 15;
+			height: 3.5rem;
+			box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+		}
+		.new span {
 			display: none;
 		}
-		.bottom {
-			flex-direction: row;
-			margin: 0 0 0 auto;
-		}
-		main {
-			padding: 1rem;
+		.search {
+			flex: 1;
 		}
 	}
 </style>

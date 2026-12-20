@@ -1,4 +1,6 @@
 <script>
+	import { Download } from '@lucide/svelte';
+	import FileIcon from './FileIcon.svelte';
 	import { api, contentUrl, openFile } from './api.js';
 	let { items, navigate } = $props();
 
@@ -9,12 +11,12 @@
 </script>
 
 <h2>Partagés avec moi</h2>
-<ul>
+<ul class="rows">
 	{#each items as item (item.id)}
 		<li>
-			<button class="link name" onclick={() => open(item)}>{item.dir ? '📁' : '📄'} {item.name}</button>
+			<button class="link name" onclick={() => open(item)}><FileIcon name={item.name} dir={item.dir} />{item.name}</button>
 			<span class="muted">de {item.from} · {item.canWrite ? 'modification' : 'lecture'}</span>
-			<a class="button" href={contentUrl(`p${item.id}`, '', true)}>{item.dir ? 'Télécharger en ZIP' : 'Télécharger'}</a>
+			<a class="button" href={contentUrl(`p${item.id}`, '', true)}><Download size={17} />{item.dir ? 'Télécharger en ZIP' : 'Télécharger'}</a>
 		</li>
 	{:else}
 		<li class="muted">Personne n’a encore partagé d’élément avec vous.</li>
@@ -22,26 +24,9 @@
 </ul>
 
 <style>
-	ul {
-		list-style: none;
-		padding: 0;
-		background: var(--panel);
-		border: 1px solid var(--line);
-		border-radius: 12px;
-	}
-	li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.7rem;
-		padding: 0.6rem 0.8rem;
-		border-bottom: 1px solid var(--line);
-	}
-	li:last-child {
-		border-bottom: 0;
-	}
 	.name {
 		flex: 1;
+		justify-content: flex-start;
 		text-align: left;
 		overflow-wrap: anywhere;
 	}

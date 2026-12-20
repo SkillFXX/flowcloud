@@ -1,4 +1,6 @@
 <script>
+	import { RotateCcw, Trash2 } from '@lucide/svelte';
+	import FileIcon from './FileIcon.svelte';
 	import { api, formatSize, formatDate } from './api.js';
 	let { space } = $props();
 	let items = $state([]);
@@ -36,13 +38,14 @@
 
 <h2>Corbeille — {space.name}</h2>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-<ul>
+<ul class="rows">
 	{#each items as item (item.id)}
 		<li>
-			<span class="path">{item.dir ? '📁' : '📄'} {item.path}</span>
+			<FileIcon name={item.path} dir={item.dir} />
+			<span class="path">{item.path}</span>
 			<span class="muted">{formatSize(item.size)} · {formatDate(item.deleted)}</span>
-			<button onclick={() => act('POST', `${item.id}/restore`)}>Restaurer</button>
-			<button class="danger" onclick={() => purge(item)}>Supprimer</button>
+			<button onclick={() => act('POST', `${item.id}/restore`)}><RotateCcw size={17} />Restaurer</button>
+			<button class="danger" onclick={() => purge(item)}><Trash2 size={17} />Supprimer</button>
 		</li>
 	{:else}
 		<li class="muted">La corbeille est vide.</li>
@@ -50,26 +53,9 @@
 </ul>
 
 <style>
-	ul {
-		list-style: none;
-		padding: 0;
-		background: var(--panel);
-		border: 1px solid var(--line);
-		border-radius: 12px;
-	}
-	li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.7rem;
-		padding: 0.6rem 0.8rem;
-		border-bottom: 1px solid var(--line);
-	}
-	li:last-child {
-		border-bottom: 0;
-	}
 	.path {
 		flex: 1;
+		min-width: 8rem;
 		overflow-wrap: anywhere;
 	}
 </style>

@@ -1,3 +1,5 @@
+import { goto } from '$app/navigation';
+
 const headers = { 'X-FlowCloud': '1' };
 
 async function check(res) {
@@ -87,11 +89,11 @@ export async function upload(space, directory, file, onProgress) {
 // Renseigné au chargement : OnlyOffice est-il configuré sur ce serveur ?
 export const features = { office: false };
 
-const officeFiles = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i;
+export const thumbUrl = (space, path, version = '') =>
+	`/api/spaces/${space}/thumb?path=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;
 
 export const fileUrl = (space, path, name = path) =>
-	features.office && officeFiles.test(name)
-		? `/edit?space=${space}&path=${encodeURIComponent(path)}`
-		: contentUrl(space, path);
+	`/edit?space=${space}&path=${encodeURIComponent(path)}&name=${encodeURIComponent(name.split('/').pop())}`;
 
-export const openFile = (space, path, name) => window.open(fileUrl(space, path, name), '_blank');
+// Les fichiers s'ouvrent dans la même fenêtre ; la flèche de l'en-tête ramène à la vue précédente.
+export const openFile = (space, path, name) => goto(fileUrl(space, path, name));

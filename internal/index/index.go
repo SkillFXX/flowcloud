@@ -162,6 +162,12 @@ func (x *Indexer) scanSpace(ctx context.Context, space int64, root string) error
 	if err != nil {
 		return err
 	}
+	// Vignettes devenues inutiles (avant que found ne soit consommée ci-dessous).
+	keep := map[string]bool{}
+	for _, id := range found {
+		keep[fmt.Sprintf("%d-%d-%d", id.inode, id.size, id.mtime)] = true
+	}
+	x.cleanCache(space, keep)
 	return pgx.BeginFunc(ctx, x.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT path, is_dir, inode, size, mtime FROM index_files WHERE space_id = $1`, space)
 		if err != nil {

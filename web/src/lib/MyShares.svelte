@@ -18,7 +18,7 @@
 <p class="muted">Ce que vous avez partagé, et les partages des espaces que vous gérez.</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#each shares ?? [] as share (share.id)}
-	<ShareRow {share} onchange={load} label={`${share.dir ? '📁' : '📄'} ${share.spaceName} / ${share.path}`} />
+	<ShareRow {share} onchange={load} label={`${share.spaceName} / ${share.path}`} />
 {:else}
 	{#if shares}<p class="muted">Aucun partage pour le moment.</p>{/if}
 {/each}

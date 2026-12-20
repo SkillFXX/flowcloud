@@ -87,14 +87,18 @@ func (x *Indexer) scanPhotos(ctx context.Context, space int64, root string) erro
 	if err != nil {
 		return err
 	}
-	// Miniatures devenues inutiles.
+	x.cleanCache(space, keep)
+	return nil
+}
+
+// cleanCache retire les miniatures dont le fichier d'origine n'existe plus sous cette forme.
+func (x *Indexer) cleanCache(space int64, keep map[string]bool) {
 	cached, _ := os.ReadDir(x.Store.CacheDir(space))
 	for _, f := range cached {
 		if key, _, _ := strings.Cut(f.Name(), "."); !keep[key] {
 			os.Remove(filepath.Join(x.Store.CacheDir(space), f.Name()))
 		}
 	}
-	return nil
 }
 
 // ProcessNext traite une photo ou une vidéo en attente. Les miniatures passent avant les

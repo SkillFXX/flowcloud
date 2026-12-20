@@ -1,4 +1,5 @@
 <script>
+	import { X } from '@lucide/svelte';
 	let { title, onclose, children } = $props();
 	const open = (node) => node.showModal();
 </script>
@@ -6,7 +7,7 @@
 <dialog {@attach open} onclose={onclose}>
 	<header>
 		<h2>{title}</h2>
-		<button class="link" aria-label="Fermer" onclick={onclose}>✕</button>
+		<button class="icon" aria-label="Fermer" onclick={onclose}><X size={20} /></button>
 	</header>
 	{@render children()}
 </dialog>
@@ -16,7 +17,7 @@
 		background: var(--panel);
 		color: var(--text);
 		border: 1px solid var(--line);
-		border-radius: 14px;
+		border-radius: 16px;
 		width: min(30rem, calc(100vw - 2rem));
 		padding: 1.2rem;
 	}

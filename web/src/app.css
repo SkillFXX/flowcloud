@@ -1,27 +1,35 @@
+/* Charte FlowCloud : Roboto pour l'interface, Outfit pour la marque et les titres,
+   icônes Lucide, bleu clair sur gris neutres. */
 :root {
-	--bg: #f6f7f9;
-	--panel: #ffffff;
-	--text: #1c2330;
-	--muted: #6b7385;
-	--line: #e4e7ee;
-	--accent: #3b63e6;
-	--accent-soft: #e9eefd;
-	--danger: #c93a3a;
-	color-scheme: light dark;
-	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--bg: #262626;
+	--panel: #1a1a1a;
+	--card: #232323;
+	--hover: #303030;
+	--text: #f2f2f2;
+	--muted: #a3a3a3;
+	--line: #383838;
+	--accent: #90caf9;
+	--on-accent: #0b1f33;
+	--accent-soft: #2e3f4d;
+	--danger: #f48b82;
+	--radius: 12px;
+	color-scheme: dark;
+	font-family: 'Roboto Variable', system-ui, sans-serif;
 	font-size: 15px;
 }
-@media (prefers-color-scheme: dark) {
-	:root {
-		--bg: #12151c;
-		--panel: #1a1f29;
-		--text: #e6e9f0;
-		--muted: #929bb0;
-		--line: #2a3140;
-		--accent: #7b9bff;
-		--accent-soft: #232c47;
-		--danger: #ff7b7b;
-	}
+:root[data-theme='light'] {
+	--bg: #f1f3f6;
+	--panel: #ffffff;
+	--card: #f4f6f9;
+	--hover: #e8ecf2;
+	--text: #1b1f27;
+	--muted: #66707f;
+	--line: #dde2e9;
+	--accent: #1967c4;
+	--on-accent: #ffffff;
+	--accent-soft: #dcebfb;
+	--danger: #c5352c;
+	color-scheme: light;
 }
 * {
 	box-sizing: border-box;
@@ -31,48 +39,98 @@ body {
 	background: var(--bg);
 	color: var(--text);
 }
+h1,
+h2,
+h3 {
+	font-family: 'Outfit Variable', 'Roboto Variable', sans-serif;
+	font-weight: 600;
+}
+a {
+	color: var(--accent);
+}
 button,
 input,
-select {
+select,
+textarea {
 	font: inherit;
 	color: inherit;
 }
-button {
-	background: var(--panel);
+button,
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	min-height: 2.4rem;
+	background: transparent;
 	border: 1px solid var(--line);
-	border-radius: 8px;
-	padding: 0.45rem 0.8rem;
+	border-radius: 10px;
+	padding: 0.35rem 0.9rem;
+	font-weight: 500;
+	color: var(--text);
+	text-decoration: none;
 	cursor: pointer;
 }
-button:hover {
-	border-color: var(--accent);
+button:hover,
+.button:hover {
+	background: var(--hover);
 }
-button.primary {
+button.primary,
+.button.primary {
 	background: var(--accent);
 	border-color: var(--accent);
-	color: var(--panel);
+	color: var(--on-accent);
+}
+button.primary:hover,
+.button.primary:hover {
+	filter: brightness(1.07);
 }
 button.danger {
 	color: var(--danger);
 }
 button.link {
-	background: none;
 	border: 0;
-	padding: 0.2rem 0.35rem;
+	min-height: 0;
+	padding: 0.25rem 0.45rem;
+}
+button.icon,
+.button.icon {
+	border: 0;
+	width: 2.4rem;
+	padding: 0;
+	flex: none;
+	border-radius: 999px;
+}
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 input[type='text'],
 input[type='password'],
 input[type='search'],
-select {
-	background: var(--panel);
-	border: 1px solid var(--line);
-	border-radius: 8px;
-	padding: 0.5rem 0.7rem;
+input[type='date'],
+input[type='datetime-local'],
+select,
+textarea {
+	min-height: 2.6rem;
 	max-width: 100%;
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	padding: 0.45rem 0.8rem;
 }
 input[type='checkbox'] {
 	width: 1.05rem;
 	height: 1.05rem;
+	accent-color: var(--accent);
 }
 .error {
 	color: var(--danger);
@@ -80,22 +138,32 @@ input[type='checkbox'] {
 .muted {
 	color: var(--muted);
 }
-.button {
-	display: inline-block;
+.card {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.panel {
+	flex: 1;
+	min-width: 0;
 	background: var(--panel);
 	border: 1px solid var(--line);
-	border-radius: 8px;
-	padding: 0.45rem 0.8rem;
-	cursor: pointer;
-	color: inherit;
-	text-decoration: none;
+	border-radius: var(--radius);
+	padding: 0.4rem 1.2rem 1.2rem;
 }
-.button.primary {
-	background: var(--accent);
-	border-color: var(--accent);
-	color: var(--panel);
+.rows {
+	list-style: none;
+	margin: 0;
+	padding: 0;
 }
-button:disabled {
-	opacity: 0.5;
-	cursor: default;
+.rows li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.7rem;
+	padding: 0.55rem 0.2rem;
+	border-bottom: 1px solid var(--line);
+}
+.rows li:last-child {
+	border-bottom: 0;
 }

@@ -1,4 +1,5 @@
 <script>
+	import FileIcon from './FileIcon.svelte';
 	import { api, openFile } from './api.js';
 	let { q, admin, navigate } = $props();
 	let results = $state(null);
@@ -54,10 +55,10 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if results?.length}
-	<ul>
+	<ul class="results">
 		{#each results as r (r.space + '/' + r.path)}
 			<li>
-				<button class="link name" onclick={() => open(r)}>{r.dir ? '📁' : '📄'} {r.name}</button>
+				<button class="link name" onclick={() => open(r)}><FileIcon name={r.name} dir={r.dir} />{r.name}</button>
 				<div class="muted small">
 					{r.where}{parent(r.path) ? ' / ' + parent(r.path) : ''}
 					<!-- Un fichier partagé seul n'a pas de dossier à ouvrir. -->
@@ -74,15 +75,13 @@
 {/if}
 
 <style>
-	ul {
+	.results {
 		list-style: none;
+		margin: 0;
 		padding: 0;
-		background: var(--panel);
-		border: 1px solid var(--line);
-		border-radius: 12px;
 	}
 	li {
-		padding: 0.6rem 0.8rem;
+		padding: 0.6rem 0.2rem;
 		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
@@ -90,7 +89,7 @@
 		border-bottom: 0;
 	}
 	.name {
-		font-weight: 600;
+		font-weight: 500;
 		text-align: left;
 	}
 	.small {

@@ -1,4 +1,5 @@
 <script>
+	import { Calendar, FolderHeart, Map as MapIcon, ArrowLeft, Pencil, Trash2, Plus } from '@lucide/svelte';
 	import { api } from './api.js';
 	import Photos from './Photos.svelte';
 	import PhotoMap from './PhotoMap.svelte';
@@ -45,11 +46,11 @@
 	}
 </script>
 
-<div class="library">
+<div class="library panel">
 	<nav aria-label="Vues de la photothèque">
-		<button class={{ active: tab === 'timeline' }} onclick={() => go({})}>Chronologie</button>
-		<button class={{ active: tab === 'albums' }} onclick={() => go({ tab: 'albums' })}>Albums</button>
-		<button class={{ active: tab === 'map' }} onclick={() => go({ tab: 'map' })}>Carte</button>
+		<button class={{ active: tab === 'timeline' }} onclick={() => go({})}><Calendar size={17} />Chronologie</button>
+		<button class={{ active: tab === 'albums' }} onclick={() => go({ tab: 'albums' })}><FolderHeart size={17} />Albums</button>
+		<button class={{ active: tab === 'map' }} onclick={() => go({ tab: 'map' })}><MapIcon size={17} />Carte</button>
 	</nav>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -58,16 +59,16 @@
 	{:else if tab === 'albums' && albumId}
 		{#if album}
 			<div class="bar">
-				<button class="link" onclick={() => go({ tab: 'albums' })}>← Albums</button>
+				<button class="link" onclick={() => go({ tab: 'albums' })}><ArrowLeft size={17} />Albums</button>
 				{#if canWrite}
-					<button onclick={() => (dialog = { id: album.id, name: album.name })}>Renommer</button>
-					<button class="danger" onclick={remove}>Supprimer l’album</button>
+					<button onclick={() => (dialog = { id: album.id, name: album.name })}><Pencil size={17} />Renommer</button>
+					<button class="danger" onclick={remove}><Trash2 size={17} />Supprimer l’album</button>
 				{/if}
 			</div>
 			{#key album.id}<Photos {space} {spaces} {admin} {album} />{/key}
 		{/if}
 	{:else if tab === 'albums'}
-		{#if canWrite}<p><button class="primary" onclick={() => (dialog = { name: '' })}>Nouvel album</button></p>{/if}
+		{#if canWrite}<p><button class="primary" onclick={() => (dialog = { name: '' })}><Plus size={18} />Nouvel album</button></p>{/if}
 		<div class="grid">
 			{#each albums ?? [] as a (a.id)}
 				<button class="album" onclick={() => go({ tab: 'albums', album: a.id })}>
@@ -99,11 +100,14 @@
 	.library {
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - 3rem);
+		height: calc(100dvh - 5.6rem);
+		flex: none;
+		padding-top: 0.8rem;
 	}
 	@media (max-width: 45rem) {
 		.library {
-			height: calc(100dvh - 6rem);
+			height: calc(100dvh - 4.6rem);
+			padding: 0.6rem;
 		}
 	}
 	nav,
@@ -113,6 +117,10 @@
 		flex-wrap: wrap;
 		gap: 0.4rem;
 		margin-bottom: 0.7rem;
+	}
+	nav button {
+		border: 0;
+		border-radius: 999px;
 	}
 	nav button.active {
 		background: var(--accent-soft);

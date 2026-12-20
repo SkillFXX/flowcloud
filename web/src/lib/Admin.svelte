@@ -102,7 +102,7 @@
 		{/each}
 	</ul>
 {:else if tab === 'groups'}
-	<p class="muted">Un groupe réunit des personnes. Il peut avoir un dossier partagé et une photothèque, et on peut partager un fichier avec lui.</p>
+	<p class="muted">Un groupe est une liste de personnes. Depuis vos fichiers, partagez avec lui autant de dossiers que vous voulez.</p>
 	<div class="chips">
 		{#each groups as g (g.id)}
 			<button class={{ active: group?.id === g.id }} onclick={() => (groupId = g.id)}><Users size={17} />{g.name}</button>
@@ -117,23 +117,21 @@
 				<button class="danger" onclick={removeGroup}><Trash2 size={17} />Supprimer le groupe</button>
 			</header>
 
-			<h4>Ce que le groupe possède</h4>
-			<label><input type="checkbox" checked={!!group.files} onchange={(e) => setFolder('files', e.currentTarget.checked)} /> Un dossier de fichiers partagé</label>
-			<label><input type="checkbox" checked={!!group.photos} onchange={(e) => setFolder('photos', e.currentTarget.checked)} /> Une photothèque partagée</label>
-
 			<h4>Membres</h4>
 			<ul class="rows">
 				{#each group.members as m (m.username)}
 					<li>
 						<span class="avatar" aria-hidden="true">{m.username[0].toUpperCase()}</span>
 						<span class="grow">{m.username}</span>
-						<select aria-label="Droits de {m.username}" value={m.role} onchange={(e) => setMember(m.username, e.currentTarget.value)}>
-							{#each Object.entries(roles) as [value, label]}<option {value}>{label}</option>{/each}
-						</select>
+						{#if group.photos}
+							<select aria-label="Droits de {m.username} sur la photothèque" value={m.role} onchange={(e) => setMember(m.username, e.currentTarget.value)}>
+								{#each Object.entries(roles) as [value, label]}<option {value}>{label}</option>{/each}
+							</select>
+						{/if}
 						<button class="icon" aria-label="Retirer {m.username}" title="Retirer du groupe" onclick={() => setMember(m.username, '')}><X size={18} /></button>
 					</li>
 				{:else}
-					<li class="muted">Aucun membre : personne ne voit encore les dossiers de ce groupe.</li>
+					<li class="muted">Aucun membre pour le moment.</li>
 				{/each}
 			</ul>
 			<select
@@ -146,7 +144,8 @@
 				<option value="">+ Ajouter un membre…</option>
 				{#each users.filter((u) => !group.members.some((m) => m.username === u.username)) as u}<option>{u.username}</option>{/each}
 			</select>
-			<p class="muted small">Lecture : voir et télécharger. Modification : ajouter, changer, supprimer. Responsable : en plus, gérer tous les partages du dossier.</p>
+			<h4>Photos</h4>
+			<label><input type="checkbox" checked={!!group.photos} onchange={(e) => setFolder('photos', e.currentTarget.checked)} /> Galerie photo commune au groupe</label>
 		</section>
 	{:else}
 		<p class="muted">Aucun groupe pour le moment.</p>

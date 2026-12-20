@@ -1,10 +1,10 @@
 <script>
 	import {
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
-		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info
+		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
 	import { api, join, upload, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
-	import { shell } from './shell.svelte.js';
+	import { shell, findPin, loadPins, togglePin } from './shell.svelte.js';
 	import Modal from './Modal.svelte';
 	import Menu from './Menu.svelte';
 	import FileIcon from './FileIcon.svelte';
@@ -51,6 +51,7 @@
 			if (s !== space.id || p !== path) return; // réponse périmée
 			entries = list;
 			version++;
+			loadPins().catch(() => {}); // un dossier déplacé ou supprimé peut être épinglé
 			if (details && !list.some((e) => e.name === details)) details = null;
 			error = '';
 		} catch (e) {
@@ -166,12 +167,22 @@
 				href: downloadUrl(names)
 			},
 			one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) },
+			one && entry.dir && pinItem(join(path, entry.name)),
 			one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
 			one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
 			{ label: selected.includes(entry.name) ? 'Désélectionner' : 'Sélectionner', icon: Check, run: () => toggle(entry.name) },
 			canWrite && { label: 'Déplacer', icon: FolderInput, run: () => startMove(names) },
 			canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }
 		]);
+	}
+
+	function pinItem(target) {
+		const pinned = !!findPin(space.id, target);
+		return {
+			label: pinned ? 'Retirer des épinglés' : 'Épingler à gauche',
+			icon: pinned ? PinOff : Pin,
+			run: () => togglePin(space.id, target).catch((e) => (error = e.message))
+		};
 	}
 
 	function submitName(event) {

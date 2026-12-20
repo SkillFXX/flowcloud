@@ -1,5 +1,6 @@
 <script>
-	import { Download } from '@lucide/svelte';
+	import { Download, Pin, PinOff } from '@lucide/svelte';
+	import { findPin, togglePin } from './shell.svelte.js';
 	import FileIcon from './FileIcon.svelte';
 	import { api, contentUrl, openFile } from './api.js';
 	let { items, navigate } = $props();
@@ -16,6 +17,12 @@
 		<li>
 			<button class="link name" onclick={() => open(item)}><FileIcon name={item.name} dir={item.dir} />{item.name}</button>
 			<span class="muted">de {item.from} · {item.canWrite ? 'modification' : 'lecture'}</span>
+			{#if item.dir}
+				{const pinned = $derived(!!findPin(`p${item.id}`, ''))}
+				<button onclick={() => togglePin(`p${item.id}`, '')}>
+					{#if pinned}<PinOff size={17} />Retirer des épinglés{:else}<Pin size={17} />Épingler{/if}
+				</button>
+			{/if}
 			<a class="button" href={contentUrl(`p${item.id}`, '', true)}><Download size={17} />{item.dir ? 'Télécharger en ZIP' : 'Télécharger'}</a>
 		</li>
 	{:else}

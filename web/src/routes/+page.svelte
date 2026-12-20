@@ -3,10 +3,10 @@
 	import { page } from '$app/state';
 	import {
 		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings, Share2, Sun, Trash2,
-		UsersRound, House, FolderOpen, KeyRound, X, EllipsisVertical
+		UsersRound, House, KeyRound, X, EllipsisVertical, PinOff, Folder
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
-	import { shell } from '#lib/shell.svelte.js';
+	import { shell, pins, loadPins, togglePin } from '#lib/shell.svelte.js';
 	import Login from '#lib/Login.svelte';
 	import Logo from '#lib/Logo.svelte';
 	import Menu from '#lib/Menu.svelte';
@@ -49,6 +49,7 @@
 			if (status.user) {
 				spaces = await api('GET', '/spaces');
 				disk = await api('GET', '/storage');
+				await loadPins();
 			}
 			error = '';
 		} catch (e) {
@@ -61,7 +62,10 @@
 	$effect(() => {
 		page.url.search;
 		drawer = false;
-		if (status?.user) api('GET', '/shared-with-me').then((list) => (received = list), (e) => (error = e.message));
+		if (status?.user) {
+			api('GET', '/shared-with-me').then((list) => (received = list), (e) => (error = e.message));
+			loadPins().catch(() => {});
+		}
 	});
 	const incoming = $derived(received?.find((r) => `p${r.id}` === params.get('space')));
 
@@ -72,6 +76,18 @@
 		if (tab) q.set('tab', tab);
 		if (album) q.set('album', String(album));
 		goto(`?${q}`);
+	}
+
+	const isShare = (id) => id.startsWith('p');
+	const openPin = (p) => navigate({ view: isShare(p.space) ? 'shared' : 'files', space: p.space, path: p.path });
+	// Épingle correspondant au dossier affiché.
+	const activePin = $derived(
+		(view === 'files' || view === 'shared') && pins.list.find((p) => p.space === (params.get('space') ?? String(space?.id)) && p.path === path)
+	);
+
+	function pinMenu(event, p) {
+		event.preventDefault();
+		menu = { x: event.clientX, y: event.clientY, items: [{ label: 'Retirer des épinglés', icon: PinOff, run: () => togglePin(p.space, p.path) }] };
 	}
 
 	function toggleTheme() {
@@ -120,15 +136,15 @@
 		<aside class={{ open: drawer }}>
 			<div class="brand"><Logo /></div>
 			<nav aria-label="Navigation principale">
-				{#each spaces.filter((s) => s.kind === 'files' && s.personal) as s}
-					{@render link(view === 'files' && space.id === s.id, House, s.name, () => navigate({ space: s.id }))}
+				{#each spaces.filter((s) => s.kind === 'files') as s}
+					{@render link(view === 'files' && space.id === s.id && !activePin, House, s.name, () => navigate({ space: s.id }))}
 				{/each}
-				{#if spaces.some((s) => s.kind === 'files' && !s.personal)}
-					<div class="group">Dossiers de groupe</div>
-					{#each spaces.filter((s) => s.kind === 'files' && !s.personal) as s}
-						{@render link(view === 'files' && space.id === s.id, FolderOpen, s.name, () => navigate({ space: s.id }))}
-					{/each}
-				{/if}
+				{#each pins.list as p (p.id)}
+					<div class="pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
+						{@render link(activePin?.id === p.id, Folder, p.name, () => openPin(p))}
+						<button class="icon unpin" aria-label="Retirer {p.name} des épinglés" title="Retirer des épinglés" onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
+					</div>
+				{/each}
 				<div class="group">Photos</div>
 				{#each spaces.filter((s) => s.kind === 'photos') as s}
 					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
@@ -272,6 +288,28 @@
 	.entry.active {
 		background: var(--accent-soft);
 		font-weight: 500;
+	}
+	.pinned {
+		display: flex;
+		align-items: center;
+		padding-left: 0.9rem;
+	}
+	.pinned :global(.entry) {
+		flex: 1;
+		min-width: 0;
+	}
+	.unpin {
+		opacity: 0;
+		color: var(--muted);
+	}
+	.pinned:hover .unpin,
+	.unpin:focus-visible {
+		opacity: 1;
+	}
+	@media (hover: none) {
+		.unpin {
+			opacity: 1;
+		}
 	}
 	.group {
 		font-size: 0.8rem;

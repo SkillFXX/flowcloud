@@ -26,7 +26,7 @@ func TestGroupsAccountsDetails(t *testing.T) {
 	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Asso"})
 	admin.want(409, "POST", "/api/groups", map[string]any{"name": "Asso"})
 	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "bob", "role": "editor"})
-	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "files", "enabled": true})
+	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": true})
 	// espaces : 1-2 admin, 3-4 bob, 5-6 carol, 7 = dossier du groupe
 	bob.want(200, "GET", "/api/spaces/7/files", nil)
 	carol.want(404, "GET", "/api/spaces/7/files", nil)
@@ -71,18 +71,44 @@ func TestGroupsAccountsDetails(t *testing.T) {
 		t.Errorf("un nouveau dossier ne doit pas hériter de l'historique : %+v", d.Activity)
 	}
 
+	// Épingles : suivent le renommage, disparaissent avec le dossier, propres à chacun.
+	pins := func(c client) (out []pin) {
+		json.Unmarshal([]byte(c.want(200, "GET", "/api/pins", nil)), &out)
+		return
+	}
+	admin.want(201, "POST", "/api/pins", map[string]any{"space": "1", "path": "Plans/b"})
+	admin.want(201, "POST", "/api/pins", map[string]any{"space": "1", "path": "Plans/b"})
+	admin.want(400, "POST", "/api/pins", map[string]any{"space": "1", "path": ""})
+	bob.want(404, "POST", "/api/pins", map[string]any{"space": "1", "path": "Plans"})
+	carol.want(201, "POST", "/api/pins", map[string]any{"space": "p1", "path": "b"})
+	carol.want(201, "POST", "/api/pins", map[string]any{"space": "p1", "path": ""})
+	admin.want(204, "POST", "/api/spaces/1/move", map[string]any{"from": "Plans/b", "to": "Plans/c"})
+	if p := pins(admin); len(p) != 1 || p[0].Path != "Plans/c" || p[0].Name != "c" {
+		t.Errorf("épingles : %+v", p)
+	}
+	if p := pins(carol); len(p) != 2 || p[0].Space != "p1" || p[0].Path != "c" || p[1].Path != "" || p[1].Name != "Plans" {
+		t.Errorf("épingles du destinataire : %+v", p)
+	}
+	if p := pins(bob); len(p) != 0 {
+		t.Errorf("épingles d'un autre : %+v", p)
+	}
+	admin.want(204, "DELETE", "/api/spaces/1/files?path=Plans%2Fc", nil)
+	if p := pins(admin); len(p) != 0 {
+		t.Errorf("dossier à la corbeille encore épinglé : %+v", p)
+	}
+
 	// Téléchargement d'une sélection.
 	os.WriteFile(filepath.Join(data, "files", "admin", "note.txt"), []byte("x"), 0o640)
 	zip := admin.want(200, "GET", "/api/spaces/1/zip?path=&name=Plans&name=note.txt", nil)
-	if !strings.Contains(zip, "Plans/b/") || !strings.Contains(zip, "note.txt") {
+	if !strings.Contains(zip, "Plans/") || !strings.Contains(zip, "note.txt") {
 		t.Error("archive incomplète")
 	}
 	bob.want(404, "GET", "/api/spaces/1/zip?path=&name=note.txt", nil)
 	admin.want(400, "GET", "/api/spaces/1/zip?path=&name=..", nil)
 
 	// Un dossier de groupe non vide ne disparaît pas.
-	os.WriteFile(filepath.Join(data, "files", "Équipe - Asso", "x.txt"), []byte("x"), 0o640)
-	admin.want(409, "PUT", "/api/groups/1/folders", map[string]any{"kind": "files", "enabled": false})
+	os.WriteFile(filepath.Join(data, "photos", "Équipe - Asso", "x.txt"), []byte("x"), 0o640)
+	admin.want(409, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": false})
 	admin.want(409, "DELETE", "/api/groups/1", nil)
 	admin.want(204, "DELETE", "/api/groups/3", nil)
 	carol.want(404, "GET", "/api/spaces/p1/files", nil)

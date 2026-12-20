@@ -78,7 +78,7 @@ func setupTest(t *testing.T, options ...func(*Server)) (newClient func() client,
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, sessions, spaces, members, trash, shares, docs, index_files, media, albums, album_items RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, pins, sessions, spaces, members, trash, shares, docs, index_files, media, albums, album_items RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	data = t.TempDir()
@@ -230,10 +230,10 @@ func TestSharesFollowMembership(t *testing.T) {
 	bob.want(204, "POST", "/api/login", map[string]any{"username": "bob", "password": pw})
 	admin.want(201, "POST", "/api/groups", map[string]any{"name": "Asso"})
 	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "admin", "role": "manager"})
-	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "files", "enabled": true})
+	admin.want(204, "PUT", "/api/groups/1/folders", map[string]any{"kind": "photos", "enabled": true})
 	// espaces : 1-2 = admin, 3-4 = bob, 5 = équipe
 	admin.want(204, "PUT", "/api/groups/1/members", map[string]any{"username": "bob", "role": "editor"})
-	os.WriteFile(filepath.Join(data, "files", "Équipe - Asso", "doc.txt"), []byte("x"), 0o640)
+	os.WriteFile(filepath.Join(data, "photos", "Équipe - Asso", "doc.txt"), []byte("x"), 0o640)
 	bob.want(201, "POST", "/api/spaces/5/shares", map[string]any{"path": "doc.txt"})
 	var got []struct{ Token string }
 	json.Unmarshal([]byte(admin.want(200, "GET", "/api/shares", nil)), &got)

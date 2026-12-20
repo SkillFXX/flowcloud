@@ -13,9 +13,12 @@ identifiants de code en anglais.
   droits, corbeille (plus tard : index de recherche, albums).
 - Un « espace » = un dossier racine + des membres. Deux types : `files` et `photos`,
   bien séparés dans l'interface. Le mot « espace » n'apparaît pas côté Photos.
-- Groupes (créés par l'administrateur) : des personnes, avec au choix un dossier partagé et une
-  photothèque ; on peut partager avec un groupe. `members` est recopié depuis `group_members`.
-  Un compte se désactive, il ne se supprime pas.
+- Un groupe est une liste de personnes (créée par l'administrateur), pas un propriétaire de
+  dossiers : chacun partage autant de dossiers qu'il veut avec un groupe ou des personnes.
+  Pas de dossier de groupe dans la barre latérale ; on y épingle les dossiers voulus (`pins`).
+- Photos : forme du partage à décider avec l'utilisateur. En attendant, galerie commune
+  facultative par groupe (`members` recopié depuis `group_members`).
+- Un compte se désactive, il ne se supprime pas.
 - L'historique (`activity`) suit les fichiers déplacés ; il ignore les changements faits sur le disque.
 - Pas de synchronisation téléphone ni de client mobile ; site responsive avec upload facile.
 - Métadonnées photo écrites dans les fichiers (sidecar .xmp pour RAW et certaines vidéos).

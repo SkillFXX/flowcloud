@@ -159,6 +159,11 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, u user) error {
 		from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
+	// Les épingles aussi.
+	if _, err := s.DB.Exec(r.Context(), `UPDATE pins SET path = $3 || substr(path, length($2) + 1)
+		WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`, from.Space, from.Path, to.Path); err != nil {
+		return err
+	}
 	s.record(r.Context(), from.Space, to.Path, u.ID, "moved", from.Path)
 	w.WriteHeader(http.StatusNoContent)
 	return nil

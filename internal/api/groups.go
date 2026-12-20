@@ -15,7 +15,6 @@ import (
 type group struct {
 	ID      int64    `json:"id"`
 	Name    string   `json:"name"`
-	Files   int64    `json:"files"`  // dossier partagé, 0 s'il n'y en a pas
 	Photos  int64    `json:"photos"` // photothèque, 0 s'il n'y en a pas
 	Members []member `json:"members"`
 }
@@ -28,7 +27,6 @@ type member struct {
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request, _ user) error {
 	ctx := r.Context()
 	rows, err := s.DB.Query(ctx, `SELECT g.id, g.name,
-		coalesce((SELECT id FROM spaces WHERE group_id = g.id AND kind = 'files'), 0),
 		coalesce((SELECT id FROM spaces WHERE group_id = g.id AND kind = 'photos'), 0)
 		FROM groups g ORDER BY lower(g.name)`)
 	if err != nil {
@@ -36,7 +34,7 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request, _ user) erro
 	}
 	out := []group{}
 	var g group
-	if _, err := pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Files, &g.Photos}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &g.Photos}, func() error {
 		out = append(out, g)
 		return nil
 	}); err != nil {
@@ -158,7 +156,8 @@ func (s *Server) emptyFolder(r *http.Request, tx pgx.Tx, spaceID int64, kind, di
 	return nil
 }
 
-// setGroupFolder crée ou retire le dossier partagé ou la photothèque d'un groupe.
+// setGroupFolder crée ou retire la photothèque commune d'un groupe. Les fichiers, eux, se
+// partagent avec le groupe depuis n'importe quel dossier.
 func (s *Server) setGroupFolder(w http.ResponseWriter, r *http.Request, _ user) error {
 	var in struct {
 		Kind    string
@@ -167,7 +166,7 @@ func (s *Server) setGroupFolder(w http.ResponseWriter, r *http.Request, _ user) 
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Kind != "files" && in.Kind != "photos" {
+	if in.Kind != "photos" {
 		return errBadInput
 	}
 	s.tree.Lock()

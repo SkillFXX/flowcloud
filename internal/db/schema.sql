@@ -199,3 +199,13 @@ CREATE TABLE IF NOT EXISTS activity (
     at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS activity_path ON activity (space_id, path);
+
+-- Dossiers épinglés dans la barre latérale. path est relatif à l'espace ; share_id indique que
+-- l'accès passe par un partage reçu.
+CREATE TABLE IF NOT EXISTS pins (
+    id       bigserial PRIMARY KEY,
+    user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    share_id bigint REFERENCES shares ON DELETE CASCADE,
+    path     text NOT NULL
+);

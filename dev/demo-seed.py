@@ -38,11 +38,12 @@ call("POST", "/setup", {"username": "essai", "password": accounts["essai"]})
 call("POST", "/users", {"username": "ami", "password": accounts["ami"]})
 
 spaces = {s["name"]: s["id"] for s in call("GET", "/spaces")}
-for name, kind in (("Projet asso", "files"), ("Famille", "photos")):
+for name in ("Projet asso", "Famille"):
     group = call("POST", "/groups", {"name": name})["id"]
     for user, role in (("essai", "manager"), ("ami", "editor")):
         call("PUT", f"/groups/{group}/members", {"username": user, "role": role})
-    call("PUT", f"/groups/{group}/folders", {"kind": kind, "enabled": True})
+    if name == "Famille":
+        call("PUT", f"/groups/{group}/folders", {"kind": "photos", "enabled": True})
 for s in call("GET", "/spaces"):
     spaces[s["name"]] = s["id"]
 
@@ -50,7 +51,9 @@ mine = spaces["Mes fichiers"]
 call("POST", f"/spaces/{mine}/folders", {"path": "Papiers"})
 call("POST", f"/spaces/{mine}/documents", {"path": "Compte rendu.docx"})
 call("POST", f"/spaces/{mine}/documents", {"path": "Budget.xlsx"})
-call("POST", f"/spaces/{spaces['Projet asso']}/documents", {"path": "Présentation.pptx"})
+call("POST", f"/spaces/{mine}/folders", {"path": "Projet asso"})
+call("POST", f"/spaces/{mine}/documents", {"path": "Projet asso/Présentation.pptx"})
+call("POST", f"/spaces/{mine}/shares", {"path": "Projet asso", "group": "Projet asso", "canWrite": True})
 
 # Un « scan » pour la recherche avec OCR et des photos datées, faits avec les outils du conteneur.
 script = r"""

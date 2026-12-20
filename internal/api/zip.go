@@ -67,7 +67,8 @@ func writeZip(w http.ResponseWriter, r *http.Request, title string, roots []stri
 			if err := r.Context().Err(); err != nil {
 				return err
 			}
-			if full == dir && d.IsDir() {
+			// Dossier seul : pas d'entrée pour lui-même. Dans une sélection, il y figure, même vide.
+			if full == dir && d.IsDir() && len(roots) == 1 {
 				return nil
 			}
 			if !storage.ValidName(d.Name()) || (!d.IsDir() && !d.Type().IsRegular()) {

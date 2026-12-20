@@ -24,12 +24,9 @@ func TestOffice(t *testing.T) {
 	alice, anon := newClient(), newClient()
 	const pw = "test-password-123"
 
-	// Le premier compte ne se crée pas à travers un proxy.
-	if code, _ := alice.do("POST", "/api/setup", map[string]any{"username": "pirate", "password": pw},
-		"X-Forwarded-For", "203.0.113.5"); code != 403 {
-		t.Errorf("setup via proxy : %d", code)
-	}
 	alice.want(204, "POST", "/api/setup", map[string]any{"username": "alice", "password": pw})
+	// Le formulaire de premier compte ne sert qu'une fois.
+	anon.want(403, "POST", "/api/setup", map[string]any{"username": "pirate", "password": pw})
 
 	file := filepath.Join(data, "files", "alice", "a.docx")
 	os.WriteFile(file, []byte("original"), 0o640)

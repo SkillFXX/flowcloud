@@ -4,11 +4,13 @@
 	let { setup, ondone } = $props();
 	let username = $state('');
 	let password = $state('');
+	let again = $state('');
 	let error = $state('');
 
 	async function submit(event) {
 		event.preventDefault();
 		error = '';
+		if (setup && password !== again) return (error = 'Les deux mots de passe sont différents.');
 		try {
 			await api('POST', setup ? '/setup' : '/login', { username: username.toLowerCase(), password });
 			ondone();
@@ -24,7 +26,11 @@
 		<h2>{setup ? 'Bienvenue' : 'Connectez-vous à votre compte'}</h2>
 		{#if setup}<p class="muted">Première utilisation : créez le compte administrateur.</p>{/if}
 		<input type="text" placeholder="Nom d'utilisateur" autocomplete="username" autocapitalize="none" required bind:value={username} />
-		<input type="password" placeholder="Mot de passe" autocomplete={setup ? 'new-password' : 'current-password'} required bind:value={password} />
+		<input type="password" placeholder="Mot de passe" autocomplete={setup ? 'new-password' : 'current-password'} minlength={setup ? 10 : undefined} required bind:value={password} />
+		{#if setup}
+			<input type="password" placeholder="Mot de passe, une seconde fois" autocomplete="new-password" required bind:value={again} />
+			<p class="muted">10 caractères minimum.</p>
+		{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<button class="primary">{setup ? 'Créer le compte' : 'Se connecter'}</button>
 	</form>

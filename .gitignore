@@ -7,3 +7,4 @@ web/build/*
 .env
 /data-demo/
 /dev/*.local
+/*.tar.gz

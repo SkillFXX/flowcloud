@@ -1,41 +1,49 @@
-# Services de développement (écoutent en local uniquement).
-name: flowcloud-dev
+# FlowCloud : installation sur un serveur. Voir README.md.
+name: flowcloud
 services:
+  app:
+    build: .
+    image: flowcloud:local
+    restart: unless-stopped
+    init: true
+    # Propriétaire des fichiers sur le serveur (« id -u » et « id -g »).
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports: ["${FLOWCLOUD_PORT:-8090}:8090"]
+    volumes: ["${DATA_DIR:-./data}:/data"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      FLOWCLOUD_DB: postgres://flowcloud@db:5432/flowcloud?sslmode=disable
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      TIKA_URL: http://tika:9998
+      FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-}
+      ONLYOFFICE_URL: ${ONLYOFFICE_URL:-}
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: flowcloud
-      POSTGRES_PASSWORD: flowcloud-dev-only
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
       POSTGRES_DB: flowcloud
-    ports: ["127.0.0.1:5433:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    volumes: ["db:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "flowcloud"]
-      interval: 2s
-      retries: 30
-  # Extraction de texte et OCR (Tesseract) pour la recherche.
+      interval: 3s
+      retries: 40
+
+  # Lecture du texte des documents et OCR, pour la recherche.
   tika:
-    image: apache/tika:latest-full
-    command: ["-c", "/tika-config.json"] # langues de l'OCR
+    image: apache/tika:${TIKA_VERSION:-4.3.0-full}
+    restart: unless-stopped
+    command: ["-c", "/tika-config.json"]
     volumes: ["./tika-config.json:/tika-config.json:ro"]
-    ports: ["127.0.0.1:9998:9998"]
     mem_limit: 1536m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx768m"
-  # FlowCloud lui-même, avec ExifTool, libvips et FFmpeg (« make run »). Réseau de la machine :
-  # le reverse proxy y accède, et le premier compte reste réservé à localhost.
-  app:
-    image: flowcloud-tools
-    build: {context: ., dockerfile: Dockerfile.dev}
-    profiles: ["app"]
-    network_mode: host
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
-    working_dir: /app
-    volumes: ["./:/app"]
-    environment:
-      TZ: ${TZ:-Europe/Paris}
-      HOME: /tmp
-    command: ["./flowcloud"]
-    init: true
+
 volumes:
-  pgdata:
+  db:

@@ -47,7 +47,8 @@ identifiants de code en anglais.
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
 - Édition : docx, xlsx, pptx. Les autres formats bureautiques sont en lecture seule.
-- Le premier compte ne se crée que depuis le serveur (localhost).
+- Le premier compte (administrateur) se crée par un formulaire à la première ouverture, depuis
+  n'importe où : demandé par l'utilisateur, à créer dès l'installation.
 
 ## Recherche
 - Texte et OCR par Apache Tika 4 (conteneur `tika`, langues dans `tika-config.json` : les en-têtes
@@ -75,6 +76,8 @@ identifiants de code en anglais.
 5. Plus tard : reconnaissance faciale
 
 ## Commandes
+- Production : `compose.yaml` + `Dockerfile` + `.env.example`, documentés dans `README.md`.
+  Développement : `compose.dev.yaml` + `Dockerfile.dev`, via `make`.
 - `make db` : PostgreSQL de développement (port 5433)
 - `make run` : construit l'interface et lance le serveur (conteneur d'outils) sur http://localhost:8090
 - `make test` : tests Go (vide la base `flowcloud_test`)

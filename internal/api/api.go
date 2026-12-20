@@ -211,18 +211,6 @@ func clientIP(r *http.Request) string {
 	return ip
 }
 
-// direct : requête faite depuis le serveur lui-même, sans passer par un proxy.
-func direct(r *http.Request) bool {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	a := net.ParseIP(ip)
-	host, _, err := net.SplitHostPort(r.Host)
-	if err != nil {
-		host = r.Host
-	}
-	return a != nil && a.IsLoopback() && r.Header.Get("X-Forwarded-For") == "" &&
-		(host == "localhost" || net.ParseIP(host).IsLoopback())
-}
-
 func (s *Server) secure(r *http.Request) bool {
 	return s.Secure || r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }

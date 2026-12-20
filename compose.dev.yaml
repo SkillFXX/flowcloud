@@ -1,0 +1,41 @@
+# Services de développement (écoutent en local uniquement).
+name: flowcloud-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: flowcloud
+      POSTGRES_PASSWORD: flowcloud-dev-only
+      POSTGRES_DB: flowcloud
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flowcloud"]
+      interval: 2s
+      retries: 30
+  # Extraction de texte et OCR (Tesseract) pour la recherche.
+  tika:
+    image: apache/tika:latest-full
+    command: ["-c", "/tika-config.json"] # langues de l'OCR
+    volumes: ["./tika-config.json:/tika-config.json:ro"]
+    ports: ["127.0.0.1:9998:9998"]
+    mem_limit: 1536m
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx768m"
+  # FlowCloud lui-même, avec ExifTool, libvips et FFmpeg (« make run »). Réseau de la machine :
+  # le reverse proxy y accède, et le premier compte reste réservé à localhost.
+  app:
+    image: flowcloud-tools
+    build: {context: ., dockerfile: Dockerfile.dev}
+    profiles: ["app"]
+    network_mode: host
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /app
+    volumes: ["./:/app"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      HOME: /tmp
+    command: ["./flowcloud"]
+    init: true
+volumes:
+  pgdata:

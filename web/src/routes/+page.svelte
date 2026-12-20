@@ -140,11 +140,7 @@
 {#if error}
 	<p class="error" style="padding:1rem">{error}</p>
 {:else if status && !status.user}
-	{#if status.configured || status.canSetup}
-		<Login setup={!status.configured} ondone={load} />
-	{:else}
-		<p style="padding:1rem">FlowCloud n’est pas encore configuré. Créez le premier compte depuis le serveur, via http://localhost:8090.</p>
-	{/if}
+	<Login setup={!status.configured} ondone={load} />
 {:else if status && space}
 	<div class="layout">
 		{#if drawer}<div class="veil" role="presentation" onclick={() => (drawer = false)}></div>{/if}

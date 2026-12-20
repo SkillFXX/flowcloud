@@ -89,7 +89,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&configured); err != nil {
 		return err
 	}
-	out := map[string]any{"configured": configured, "user": nil, "office": s.Office.Enabled(), "canSetup": direct(r)}
+	out := map[string]any{"configured": configured, "user": nil, "office": s.Office.Enabled()}
 	if u, err := s.currentUser(r); err == nil {
 		var theme string
 		if err := s.DB.QueryRow(r.Context(), `SELECT theme FROM users WHERE id = $1`, u.ID).Scan(&theme); err != nil {
@@ -134,12 +134,9 @@ func (s *Server) addUser(ctx context.Context, tx pgx.Tx, c credentials) (int64, 
 		os.MkdirAll(s.Store.SpaceRoot("photos", c.Username), 0o750))
 }
 
-// setup crée le premier administrateur, une seule fois, et seulement depuis le serveur :
-// une instance neuve exposée sur Internet ne peut pas être prise par le premier venu.
+// setup crée le premier administrateur, une seule fois, à la première ouverture. Tant qu'il
+// n'existe pas, quiconque atteint l'instance peut le créer (choix de simplicité, documenté).
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
-	if !direct(r) {
-		return fail(http.StatusForbidden, "créez le premier compte depuis le serveur, via http://localhost")
-	}
 	var c credentials
 	if err := readJSON(w, r, &c); err != nil {
 		return err

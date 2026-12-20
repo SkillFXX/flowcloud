@@ -1,5 +1,10 @@
-data
-web/node_modules
-.env
 .git
+.env
+data
 data-demo
+dev/*.local
+flowcloud
+*.tar.gz
+web/node_modules
+web/.svelte-kit
+web/build

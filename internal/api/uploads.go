@@ -288,7 +288,7 @@ func (s *Server) cleanUploads() {
 			continue // suit son fichier .part
 		}
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > uploadKept {
-			os.Remove(filepath.Join(s.Store.UploadDir(), name))
+			os.RemoveAll(filepath.Join(s.Store.UploadDir(), name)) // dossier : extraction interrompue
 			if base, ok := strings.CutSuffix(name, ".part"); ok {
 				os.Remove(filepath.Join(s.Store.UploadDir(), base+".json"))
 				s.uploads.Delete(base)

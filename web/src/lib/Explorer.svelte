@@ -1,5 +1,5 @@
 <script>
-	import {
+	import { PackageOpen,
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
@@ -21,6 +21,7 @@
 	let menu = $state(null); // { x, y, items }
 	let dragging = $state(false); // fichiers venus de l'ordinateur
 	let moving = $state([]); // noms déplacés à la souris
+	let extracting = $state(''); // archive en cours d'extraction
 	let over = $state(null); // dossier survolé
 	let view = $state(localStorage.getItem('view') || 'grid');
 	let sort = $state(localStorage.getItem('sort') || 'name');
@@ -106,6 +107,7 @@
 					actions: [
 						one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(one) },
 						{ label: 'Télécharger', icon: Download, href: downloadUrl(names) },
+						one && canWrite && isZip(one) && extractItem(one),
 						one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry: one }) },
 						one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: one.name, name: one.name }) },
 						one && { label: 'Détails', icon: Info, run: () => (details = one.name) },
@@ -135,6 +137,28 @@
 		if (entry.dir) navigate({ path: target });
 		else openFile(space.id, target, entry.name);
 	}
+
+	const isZip = (entry) => !entry.dir && /\.zip$/i.test(entry.name);
+
+	async function extract(name) {
+		const [id, target] = [space.id, join(path, name)];
+		extracting = name;
+		selected = [];
+		try {
+			await api('POST', `/spaces/${id}/extract`, { path: target });
+			error = '';
+			await refresh();
+		} catch (e) {
+			await refresh();
+			error = `${name} : ${e.message}`;
+		}
+		extracting = '';
+	}
+	const extractItem = (entry) => ({
+		label: 'Extraire',
+		icon: PackageOpen,
+		run: () => extracting || extract(entry.name)
+	});
 
 	function toggle(name) {
 		selected = selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name];
@@ -166,6 +190,7 @@
 				icon: Download,
 				href: downloadUrl(names)
 			},
+			one && canWrite && isZip(entry) && extractItem(entry),
 			one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) },
 			one && entry.dir && pinItem(join(path, entry.name)),
 			one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
@@ -402,6 +427,7 @@
 		</div>
 	</div>
 
+	{#if extracting}<p class="muted" role="status">Extraction de « {extracting} »…</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	<div class="main">

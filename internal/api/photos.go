@@ -27,7 +27,7 @@ func (s *Server) photoSpace(r *http.Request, u user) (space, error) {
 	return sp, err
 }
 
-// timeline donne le nombre d'éléments par mois : de quoi dimensionner toute la page et
+// timeline donne le nombre d'éléments par jour : de quoi dimensionner toute la page et
 // sauter à n'importe quelle date sans rien charger d'autre.
 func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error {
 	sp, err := s.photoSpace(r, u)
@@ -38,16 +38,16 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error 
 	if err != nil {
 		return err
 	}
-	type month struct {
-		Month string `json:"month"`
+	type day struct {
+		Day   string `json:"day"`
 		Count int    `json:"count"`
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT to_char(taken, 'YYYY-MM'), count(*) FROM media
+	rows, err := s.DB.Query(r.Context(), `SELECT to_char(taken, 'YYYY-MM-DD'), count(*) FROM media
 		WHERE space_id = $1`+inAlbum+` GROUP BY 1 ORDER BY 1 DESC`, sp.ID, alb)
 	if err != nil {
 		return err
 	}
-	months, err := pgx.CollectRows(rows, pgx.RowToStructByPos[month])
+	days, err := pgx.CollectRows(rows, pgx.RowToStructByPos[day])
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request, u user) error 
 		sp.ID).Scan(&pending); err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"months": months, "pending": pending})
+	return writeJSON(w, http.StatusOK, map[string]any{"days": days, "pending": pending})
 }
 
 type photo struct {
@@ -92,6 +92,27 @@ func (s *Server) monthPhotos(w http.ResponseWriter, r *http.Request, u user) err
 	rows, err := s.DB.Query(r.Context(), `SELECT `+photoColumns+` FROM media
 		WHERE space_id = $1 AND taken >= $3 AND taken < $4`+inAlbum+`
 		ORDER BY taken DESC, id DESC`, sp.ID, alb, start, start.AddDate(0, 1, 0))
+	if err != nil {
+		return err
+	}
+	return writePhotos(w, rows)
+}
+
+// memories : les photos prises ce jour-là les années précédentes. La date est celle de l'appareil
+// qui regarde, comme les dates de prise de vue sont celles de l'appareil qui a photographié.
+func (s *Server) memories(w http.ResponseWriter, r *http.Request, u user) error {
+	sp, err := s.photoSpace(r, u)
+	if err != nil {
+		return err
+	}
+	today, err := time.Parse("2006-01-02", r.URL.Query().Get("date"))
+	if err != nil {
+		return errBadInput
+	}
+	rows, err := s.DB.Query(r.Context(), `SELECT `+photoColumns+` FROM media
+		WHERE space_id = $1 AND status <> 'pending' AND to_char(taken, 'MM-DD') = $2
+		AND extract(year FROM taken) < $3 ORDER BY taken DESC, id DESC LIMIT 500`,
+		sp.ID, today.Format("01-02"), today.Year())
 	if err != nil {
 		return err
 	}

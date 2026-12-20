@@ -6,16 +6,23 @@
 	import { Check, CheckSquare, ImagePlus, Play, X } from '@lucide/svelte';
 	import Viewer from './Viewer.svelte';
 	import PhotoActions from './PhotoActions.svelte';
+	import Memories from './Memories.svelte';
+	import Scrubber from './Scrubber.svelte';
 
 	let { space, spaces, album = null } = $props();
 	let selecting = $state(false);
 	let actions = $state(null); // 'album' ou 'transfer'
 	const selected = new SvelteSet();
 	const filter = $derived(album ? `album=${album.id}` : '');
-	const HEADER = 44;
+	const MONTH = 46; // titre d'un mois
+	const HEADER = 34; // titre d'un jour
 	const GAP = 3;
 
-	let months = $state([]);
+	let days = $state([]);
+	let memories = $state.raw([]);
+	let memory = $state(null); // { photos, index } du souvenir ouvert
+	const today = new Date();
+	const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 	let pending = $state(0);
 	let loaded = $state(false);
 	let items = $state({}); // mois -> éléments
@@ -33,25 +40,49 @@
 	const cols = $derived(Math.max(3, Math.floor(width / 170)));
 	const cell = $derived(width ? (width - GAP * (cols - 1)) / cols : 0);
 
-	// Les compteurs suffisent à placer chaque mois, donc à sauter n'importe où.
-	const sections = $derived.by(() => {
-		let top = 0;
+	// Les compteurs suffisent à placer chaque jour, donc à sauter n'importe où. Les petites journées
+	// d'un même mois partagent une ligne.
+	const memoryHeight = $derived(memories.length ? (width < 500 ? 150 : 200) : 0);
+	const layout = $derived.by(() => {
+		const row = cell + GAP;
+		const sections = [];
+		const months = [];
+		let top = memoryHeight ? memoryHeight + 8 : 0;
+		let bottom = top;
+		let col = 0;
 		let first = 0;
-		return months.map((m) => {
-			const rows = Math.ceil(m.count / cols);
-			const section = { ...m, top, first, height: HEADER + rows * (cell + GAP) };
-			top += section.height;
-			first += m.count;
-			return section;
-		});
+		for (const d of days) {
+			const month = d.day.slice(0, 7);
+			if (month !== months.at(-1)?.month) {
+				months.push({ month, top: bottom, first, count: 0 });
+				top = bottom + MONTH;
+				col = 0;
+			} else if (col === 0 || col + d.count > cols) {
+				top = bottom;
+				col = 0;
+			}
+			const rows = Math.ceil(d.count / cols);
+			sections.push({ ...d, month, top, col, first, height: HEADER + rows * row });
+			months.at(-1).count += d.count;
+			bottom = Math.max(bottom, top + HEADER + rows * row);
+			// Une journée de plusieurs lignes ne partage pas la sienne.
+			col = d.count < cols ? col + d.count : cols;
+			first += d.count;
+		}
+		return { sections, months, height: bottom };
 	});
-	const total = $derived(months.reduce((n, m) => n + m.count, 0));
-	const fullHeight = $derived(sections.length ? sections.at(-1).top + sections.at(-1).height : 0);
+	const sections = $derived(layout.sections);
+	const marks = $derived(layout.months);
+	const total = $derived(days.reduce((n, d) => n + d.count, 0));
+	const fullHeight = $derived(layout.height);
+	const monthStart = $derived(new Map(marks.map((m) => [m.month, m.first])));
+
+	const near = (top, height_) => top + height_ > scrollTop - 600 && top < scrollTop + height + 600;
 
 	// Seules les lignes proches de l'écran existent dans la page.
 	const visible = $derived(
 		sections
-			.filter((s) => s.top + s.height > scrollTop - 600 && s.top < scrollTop + height + 600)
+			.filter((s) => near(s.top, s.height))
 			.map((s) => {
 				const row = cell + GAP;
 				const from = Math.max(0, Math.floor((scrollTop - 600 - s.top - HEADER) / row));
@@ -61,6 +92,19 @@
 				return { ...s, cells };
 			})
 	);
+	const visibleMonths = $derived(marks.filter((m) => near(m.top, MONTH)));
+
+	// La liste d'un mois est découpée par jour.
+	const itemAt = (s, i) => items[s.month]?.[s.first - monthStart.get(s.month) + i];
+	const dayItems = (s) => (items[s.month] ?? []).slice(s.first - monthStart.get(s.month), s.first - monthStart.get(s.month) + s.count);
+
+	const dayName = (d) => {
+		const date = new Date(`${d}T12:00`);
+		const s = date.toLocaleDateString('fr-FR', {
+			weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() !== today.getFullYear() && { year: 'numeric' })
+		});
+		return s[0].toUpperCase() + s.slice(1);
+	};
 
 	const monthName = (m) => {
 		const s = new Date(`${m}-15`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -93,8 +137,13 @@
 			const t = await api('GET', `/spaces/${id}/timeline?${filter}`);
 			if (id !== space.id) return;
 			// On ne recharge les listes que si quelque chose a bougé.
-			if (JSON.stringify(t.months) !== JSON.stringify(months) || pending) version++;
-			months = t.months;
+			const changed_ = JSON.stringify(t.days) !== JSON.stringify(days) || pending;
+			if (changed_) version++;
+			days = t.days;
+			if (!album && (changed_ || !loaded)) {
+				memories = await api('GET', `/spaces/${id}/memories?date=${todayKey}`);
+				if (id !== space.id) return;
+			}
 			pending = t.pending;
 			loaded = true;
 			error = '';
@@ -105,7 +154,9 @@
 
 	$effect(() => {
 		space.id;
-		months = [];
+		days = [];
+		memories = [];
+		memory = null;
 		items = {};
 		fetched.clear();
 		loaded = false;
@@ -129,17 +180,12 @@
 		if (!stopped) timer = setTimeout(poll, pending ? 1500 : 30000);
 	}
 
-	function jump(month) {
-		const s = sections.find((s) => s.month === month);
-		if (s) scroller.scrollTop = s.top;
-	}
-
 	// Élément de rang i, ou undefined tant que son mois n'est pas chargé.
 	function at(i) {
 		const s = sections.findLast((s) => s.first <= i);
 		if (!s) return;
 		loadMonth(s.month);
-		return items[s.month]?.[i - s.first];
+		return itemAt(s, i - s.first);
 	}
 
 	async function remove(item) {
@@ -154,6 +200,20 @@
 		selecting = false;
 		selected.clear();
 		anchor = null;
+	}
+
+	const moveMemory = (d) => (memory = { ...memory, index: Math.max(0, Math.min(memory.photos.length - 1, memory.index + d)) });
+
+	async function removeMemory(item) {
+		await remove(item);
+		memory = null;
+		memories = await api('GET', `/spaces/${space.id}/memories?date=${todayKey}`);
+	}
+
+	async function changedMemory() {
+		memory = null;
+		await changed();
+		memories = await api('GET', `/spaces/${space.id}/memories?date=${todayKey}`);
 	}
 
 	// Après une modification : tout ce qui est affiché peut avoir changé de place.
@@ -191,7 +251,8 @@
 
 	function clicked(event, item, index) {
 		const range = event.shiftKey && anchor !== null;
-		if (!selecting && !event.shiftKey && !event.ctrlKey && !event.metaKey) return (open = index);
+		const tick = !!event.target.closest('.pick'); // le rond de la photo
+		if (!selecting && !tick && !event.shiftKey && !event.ctrlKey && !event.metaKey) return (open = index);
 		if (!item) return;
 		selecting = true;
 		if (range) return selectRange(Math.min(anchor, index), Math.max(anchor, index));
@@ -199,21 +260,23 @@
 		anchor = index;
 	}
 
-	// Une plage peut couvrir des mois pas encore chargés.
+	// Une plage peut couvrir des jours pas encore chargés.
 	async function selectRange(from, to) {
 		for (const s of sections.filter((s) => s.first <= to && s.first + s.count > from)) {
 			await loadMonth(s.month);
-			for (const item of (items[s.month] ?? []).slice(Math.max(0, from - s.first), to - s.first + 1)) selected.add(item.id);
+			for (const item of dayItems(s).slice(Math.max(0, from - s.first), to - s.first + 1)) selected.add(item.id);
 		}
 	}
 
-	const wholeMonth = (month) => !!items[month]?.length && items[month].every((i) => selected.has(i.id));
+	const allSelected = (list) => !!list.length && list.every((i) => selected.has(i.id));
 
-	async function toggleMonth(month) {
+	// Coche ou décoche une journée ou un mois entier.
+	async function toggleGroup(month, list) {
 		selecting = true;
 		await loadMonth(month);
-		const all = wholeMonth(month);
-		for (const item of items[month] ?? []) {
+		const chosen = list();
+		const all = allSelected(chosen);
+		for (const item of chosen) {
 			if (all) selected.delete(item.id);
 			else selected.add(item.id);
 		}
@@ -235,18 +298,12 @@
 	const duration = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 </script>
 
-<div class="photos">
+<div class={{ photos: true, selecting }}>
 	<header>
 		<h2>{album ? album.name : space.name}</h2>
 		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{#if selecting}<X size={17} />Annuler{:else}<CheckSquare size={17} />Sélectionner{/if}</button>
 		{#if canWrite && !album}
 			<label class="button primary"><ImagePlus size={18} />Ajouter des photos<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>
-		{/if}
-		{#if months.length > 1}
-			<select aria-label="Aller à une date" onchange={(e) => (jump(e.target.value), (e.target.value = ''))}>
-				<option value="">Aller à…</option>
-				{#each months as m}<option value={m.month}>{monthName(m.month)} ({m.count})</option>{/each}
-			</select>
 		{/if}
 	</header>
 	{#if selecting}
@@ -264,49 +321,72 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#if loaded && !total}<p class="muted">Aucune photo pour le moment.</p>{/if}
 
-	<div
-		class="scroller"
-		bind:this={scroller}
-		bind:clientWidth={width}
-		bind:clientHeight={height}
-		onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-		onmousedown={(e) => e.shiftKey && e.preventDefault()}
-		role="presentation"
-	>
-		<div class="canvas" style:height="{fullHeight}px">
-			{#each visible as s (s.month)}
-				<h3 style:top="{s.top}px">
-					<button class={{ month: true, on: wholeMonth(s.month) }} aria-pressed={wholeMonth(s.month)} title="Sélectionner tout le mois" onclick={() => toggleMonth(s.month)}>
-						<span class="tick"><Check size={13} /></span>{monthName(s.month)}
-					</button>
-				</h3>
-				{#each s.cells as i (i)}
-					{const item = $derived(items[s.month]?.[i])}
-					<button
-						class="cell"
-						style:top="{s.top + HEADER + Math.floor(i / cols) * (cell + GAP)}px"
-						style:left="{(i % cols) * (cell + GAP)}px"
-						style:width="{cell}px"
-						style:height="{cell}px"
-						aria-label={item?.path ?? 'Chargement'}
-						aria-pressed={selecting ? selected.has(item?.id) : undefined}
-						onclick={(e) => clicked(e, item, s.first + i)}
-					>
-						{#if !item || item.pending}
-							<i class="skeleton"></i>
-						{:else}
-							{#key item.v}<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/key}
-							{#if item.video}<span class="length"><Play size={11} fill="white" /> {duration(item.duration)}</span>{/if}
-						{/if}
-					</button>
+	<div class="timeline">
+		<div
+			class="scroller"
+			bind:this={scroller}
+			bind:clientWidth={width}
+			bind:clientHeight={height}
+			onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+			onmousedown={(e) => e.shiftKey && e.preventDefault()}
+			role="presentation"
+		>
+			<div class="canvas" style:height="{fullHeight}px">
+				{#if memories.length}
+					<div class="frames" style:height="{memoryHeight}px">
+						<Memories items={memories} {today} onopen={(photos) => (memory = { photos, index: 0 })} />
+					</div>
+				{/if}
+				{#each visibleMonths as m (m.month)}
+					{const on = $derived(allSelected(items[m.month] ?? []))}
+					<h3 style:top="{m.top}px">
+						<button class={{ group: true, on }} aria-pressed={on} title="Sélectionner tout le mois" onclick={() => toggleGroup(m.month, () => items[m.month] ?? [])}>
+							<span class="tick"><Check size={13} /></span>{monthName(m.month)}
+						</button>
+					</h3>
 				{/each}
-			{/each}
+				{#each visible as s (s.day)}
+					{const on = $derived(allSelected(dayItems(s)))}
+					<h4 style:top="{s.top}px" style:left="{s.col * (cell + GAP)}px" style:max-width="{Math.min(s.count, cols) * (cell + GAP)}px">
+						<button class={{ group: true, on }} aria-pressed={on} title="Sélectionner la journée" onclick={() => toggleGroup(s.month, () => dayItems(s))}>
+							<span class="tick"><Check size={11} /></span><span class="text">{dayName(s.day)}</span>
+						</button>
+					</h4>
+					{#each s.cells as i (i)}
+						{const item = $derived(itemAt(s, i))}
+						<button
+							class="cell"
+							style:top="{s.top + HEADER + Math.floor(i / cols) * (cell + GAP)}px"
+							style:left="{(s.col + (i % cols)) * (cell + GAP)}px"
+							style:width="{cell}px"
+							style:height="{cell}px"
+							aria-label={item?.path ?? 'Chargement'}
+							aria-pressed={selecting ? selected.has(item?.id) : undefined}
+							onclick={(e) => clicked(e, item, s.first + i)}
+						>
+							{#if item}<span class="tick pick" aria-hidden="true"><Check size={13} /></span>{/if}
+							{#if !item || item.pending}
+								<i class="skeleton"></i>
+							{:else}
+								{#key item.v}<img src="/api/media/{item.id}/thumb?v={item.v}" alt="" loading="lazy" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />{/key}
+								{#if item.video}<span class="length"><Play size={11} fill="white" /> {duration(item.duration)}</span>{/if}
+							{/if}
+						</button>
+					{/each}
+				{/each}
+			</div>
 		</div>
+		<!-- Toujours en place : la grille est mesurée d'emblée à sa bonne largeur. -->
+		<Scrubber {marks} full={fullHeight} view={height} position={scrollTop} onjump={(top) => (scroller.scrollTop = top)} />
 	</div>
 </div>
 
 {#if open !== null}
 	<Viewer item={at(open)} {space} {spaces} onchange={changed} hasPrevious={open > 0} hasNext={open < total - 1} onmove={(d) => (open = Math.min(total - 1, Math.max(0, open + d)))} onclose={() => (open = null)} onremove={remove} />
+{/if}
+
+{#if memory}
+	<Viewer item={memory.photos[memory.index]} {space} {spaces} onchange={changedMemory} hasPrevious={memory.index > 0} hasNext={memory.index < memory.photos.length - 1} onmove={moveMemory} onclose={() => (memory = null)} onremove={removeMemory} />
 {/if}
 
 {#if actions}
@@ -333,19 +413,45 @@
 	p {
 		margin: 0 0 0.5rem;
 	}
-	.scroller {
+	.timeline {
+		display: flex;
+		gap: 0.3rem;
 		flex: 1;
 		min-height: 12rem;
+	}
+	.scroller {
+		flex: 1;
+		min-width: 0;
 		overflow: hidden scroll;
+		scrollbar-width: none; /* la frise la remplace */
+	}
+	.frames {
+		position: absolute;
+		inset: 0 0 auto;
 	}
 	.canvas {
 		position: relative;
 	}
-	h3 {
+	h3,
+	h4 {
 		position: absolute;
 		margin: 0;
-		line-height: 44px;
-		font-size: 1rem;
+		white-space: nowrap;
+	}
+	h3 {
+		line-height: 46px;
+		font-size: 1.15rem;
+	}
+	h4 {
+		line-height: 34px;
+		font-size: 0.85rem;
+		font-weight: 500;
+		overflow: hidden;
+		padding-right: 0.6rem;
+	}
+	.text {
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.cell {
 		position: absolute;
@@ -371,7 +477,10 @@
 		color: white;
 		font-size: 0.75rem;
 	}
-	.month {
+	.group {
+		max-width: 100%;
+		min-height: 0;
+		color: inherit;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -383,13 +492,14 @@
 	.tick {
 		display: grid;
 		place-items: center;
+		flex: none;
 		width: 1.15rem;
 		height: 1.15rem;
 		border: 1.5px solid var(--muted);
 		border-radius: 999px;
 		color: transparent;
 	}
-	.month.on .tick {
+	.group.on .tick {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--on-accent);
@@ -397,6 +507,40 @@
 	@media (hover: none) {
 		.hint {
 			display: none;
+		}
+	}
+	/* Les ronds n'apparaissent qu'au survol, ou pendant une sélection. */
+	.tick {
+		opacity: 0;
+	}
+	.group:hover .tick,
+	.group:focus-visible .tick,
+	.group.on .tick,
+	.cell:hover .pick,
+	.selecting .tick {
+		opacity: 1;
+	}
+	.pick {
+		position: absolute;
+		top: 6px;
+		left: 6px;
+		z-index: 1;
+		border-color: white;
+		background: rgb(0 0 0 / 0.35);
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+	}
+	.pick:hover {
+		color: white;
+	}
+	.cell[aria-pressed='true'] .pick {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	/* Sans souris, pas de survol : les titres gardent leur rond. */
+	@media (hover: none) {
+		.group .tick {
+			opacity: 1;
 		}
 	}
 	.selection {

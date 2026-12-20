@@ -66,15 +66,15 @@ func TestPhotos(t *testing.T) {
 	process()
 
 	var tl struct {
-		Months []struct {
-			Month string
+		Days []struct {
+			Day   string
 			Count int
 		}
 		Pending int
 	}
 	json.Unmarshal([]byte(alice.want(200, "GET", "/api/spaces/2/timeline", nil)), &tl)
 	// casse.jpg reste listé, à sa date de fichier (le mois courant).
-	if tl.Pending != 0 || len(tl.Months) != 3 || tl.Months[1].Month != "2024-01" || tl.Months[2].Month != "2019-08" {
+	if tl.Pending != 0 || len(tl.Days) != 3 || !strings.HasPrefix(tl.Days[1].Day, "2024-01-") || tl.Days[2].Day != "2019-08-14" {
 		t.Fatalf("chronologie : %+v", tl)
 	}
 	month := func(m string) photo {
@@ -90,6 +90,19 @@ func TestPhotos(t *testing.T) {
 	if p.Width != 800 || p.Lat == nil || *p.Lat != 43.5 || *p.Lon != -1.25 || p.Taken.Hour() != 17 {
 		t.Errorf("métadonnées : %+v", p)
 	}
+	// Souvenirs : même jour et même mois, les années passées seulement.
+	memories := func(date string) string {
+		return alice.want(200, "GET", "/api/spaces/2/memories?date="+date, nil)
+	}
+	if o := memories("2026-08-14"); !strings.Contains(o, fmt.Sprintf(`"id":%d,`, p.ID)) {
+		t.Errorf("souvenir d'il y a 7 ans : %s", o)
+	}
+	for _, date := range []string{"2026-08-15", "2019-08-14"} {
+		if o := memories(date); o != "[]\n" {
+			t.Errorf("%s : %s", date, o)
+		}
+	}
+	bob.want(404, "GET", "/api/spaces/2/memories?date=2026-08-14", nil)
 	v := month("2024-01")
 	if !v.Video || v.Duration < 1 {
 		t.Errorf("vidéo : %+v", v)

@@ -71,6 +71,9 @@ identifiants de code en anglais.
   d'origine, gardée quand on modifie les informations).
 - Outils (ExifTool, libvips, FFmpeg) dans l'image `flowcloud-tools` (`Dockerfile.dev`) : `make run`
   et `make test` passent par elle.
+- Chronologie groupée par jour (les petites journées d'un mois partagent une ligne), frise des années
+  à droite, cadres « il y a N ans » (même jour et mois). Les ronds de sélection n'apparaissent qu'au
+  survol ou pendant une sélection (demandé par l'utilisateur).
 - Fichiers déposés à la main ou via le site (`AAAA/MM` selon la date de prise de vue), dans
   `data/photos/<nom>/`. Miniatures et vidéos converties dans `data/.flowcloud/cache/`.
 - Pas de reprise des albums Immich pour le moment.

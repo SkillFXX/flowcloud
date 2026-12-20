@@ -166,6 +166,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /api/update", s.checkUpdate)
 
 	auth("GET /api/spaces/{space}/timeline", s.timeline)
+	auth("GET /api/spaces/{space}/memories", s.memories)
 	auth("GET /api/spaces/{space}/media", s.monthPhotos)
 	auth("GET /api/spaces/{space}/geo", s.geoPhotos)
 	auth("GET /api/media/{id}/{variant}", s.mediaFile)

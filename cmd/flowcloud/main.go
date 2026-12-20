@@ -47,7 +47,7 @@ func main() {
 	go indexer.Run(ctx)
 
 	app := &api.Server{Changed: indexer.Kick, Process: indexer.ProcessOne, DB: pool, Store: store, Web: web.Files(), Secure: os.Getenv("FLOWCLOUD_SECURE") == "1",
-		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
+		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), InternalURL: os.Getenv("ONLYOFFICE_INTERNAL_URL"), Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
 			PublicURL: os.Getenv("FLOWCLOUD_PUBLIC_URL")}}
 	// Pas de délai global de lecture/écriture : les gros transferts sont longs.
 	srv := &http.Server{Addr: addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}

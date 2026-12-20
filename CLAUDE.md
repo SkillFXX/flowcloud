@@ -46,6 +46,7 @@ identifiants de code en anglais.
 
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
+- En production, `compose.yaml` installe un OnlyOffice propre à FlowCloud ; en interne : `ONLYOFFICE_INTERNAL_URL`.
 - Édition : docx, xlsx, pptx. Les autres formats bureautiques sont en lecture seule.
 - Le premier compte (administrateur) se crée par un formulaire à la première ouverture, depuis
   n'importe où : demandé par l'utilisateur, à créer dès l'installation.

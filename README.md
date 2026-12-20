@@ -11,10 +11,9 @@ qui les entoure : comptes, groupes, partages, albums, corbeille, index de recher
 ## Ce qu'il faut
 
 - un serveur Linux avec Docker et Docker Compose (dans un conteneur LXC Proxmox, activer « nesting ») ;
-- quelques Go libres pour les images, et de la mémoire : la lecture des documents (Tika) peut
-  utiliser jusqu'à 1,5 Go ;
-- pour l'accès depuis l'extérieur, un reverse proxy avec HTTPS ;
-- facultatif : un serveur OnlyOffice Document Server.
+- une dizaine de Go libres pour les images, et de la mémoire : OnlyOffice et la lecture des
+  documents (Tika) en demandent chacun plus d'un Go. Comptez 4 Go au minimum ;
+- pour l'accès depuis l'extérieur, un reverse proxy avec HTTPS.
 
 ## Installation
 
@@ -54,15 +53,24 @@ Faire pointer le reverse proxy (HTTPS) vers le port 8090. Il doit transmettre `X
 et `X-Forwarded-For` (Nginx Proxy Manager le fait) et accepter des requêtes d'au moins 10 Mo : les
 fichiers sont envoyés par morceaux de 8 Mo.
 
-## OnlyOffice
+## OnlyOffice (édition des documents)
 
-Renseigner les trois variables dans `.env` :
+OnlyOffice est installé avec FlowCloud. Il reste à renseigner deux lignes dans `.env` :
 
-- `ONLYOFFICE_URL` : adresse du Document Server ;
-- `ONLYOFFICE_JWT_SECRET` : son secret JWT ;
-- `FLOWCLOUD_PUBLIC_URL` : adresse de FlowCloud, que le Document Server doit pouvoir joindre.
+- `ONLYOFFICE_JWT_SECRET` : un secret nouveau (`openssl rand -hex 32`) ;
+- `ONLYOFFICE_URL` : son adresse **vue par le navigateur**. Sur le réseau local,
+  `http://adresse-du-serveur:8091`. Depuis Internet, il lui faut son propre nom de domaine en HTTPS
+  (par exemple `bureau.exemple.fr`), que le reverse proxy envoie vers le port 8091, avec la prise en
+  charge des WebSockets. Un FlowCloud en HTTPS ne peut pas ouvrir un OnlyOffice en HTTP.
 
-Puis `docker compose up -d`.
+FlowCloud et OnlyOffice se parlent par le réseau interne de Docker : il n'y a rien d'autre à régler.
+Son premier démarrage prend une ou deux minutes.
+
+**Utiliser un OnlyOffice existant :** dans `.env`, laisser `COMPOSE_PROFILES` vide, donner son
+adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
+`FLOWCLOUD_PUBLIC_URL` l'adresse à laquelle il peut joindre FlowCloud.
+
+**Sans édition :** laisser `COMPOSE_PROFILES`, `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` vides.
 
 ## Sauvegarde
 
@@ -97,7 +105,9 @@ docker compose up -d --build
 
 1. Faire une sauvegarde.
 2. Mettre la nouvelle version dans un **nouveau dossier** et y copier `.env`.
-3. Depuis ce dossier : `docker compose up -d --build`.
+3. Fermer les documents ouverts, puis faire enregistrer OnlyOffice :
+   `docker compose exec onlyoffice documentserver-prepare4shutdown.sh`.
+4. Depuis le nouveau dossier : `docker compose up -d --build`.
 
 La base et les fichiers sont conservés : la base appartient au projet Docker `flowcloud`, quel que
 soit le dossier, et les fichiers restent dans `DATA_DIR` (à garder en dehors du code). La base

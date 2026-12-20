@@ -15,8 +15,11 @@ services:
       FLOWCLOUD_DB: postgres://flowcloud@db:5432/flowcloud?sslmode=disable
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
       TIKA_URL: http://tika:9998
-      FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-}
+      # Adresse par laquelle OnlyOffice joint FlowCloud (réseau interne par défaut).
+      FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-http://app:8090}
+      # Adresse d'OnlyOffice pour le navigateur, puis pour FlowCloud.
       ONLYOFFICE_URL: ${ONLYOFFICE_URL:-}
+      ONLYOFFICE_INTERNAL_URL: ${ONLYOFFICE_INTERNAL_URL-http://onlyoffice}
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
     depends_on:
       db:
@@ -35,6 +38,21 @@ services:
       interval: 3s
       retries: 40
 
+  # Édition des documents. Retirer « onlyoffice » de COMPOSE_PROFILES pour s'en passer.
+  onlyoffice:
+    image: onlyoffice/documentserver:${ONLYOFFICE_VERSION:-9.4}
+    profiles: ["onlyoffice"]
+    restart: unless-stopped
+    ports: ["${ONLYOFFICE_PORT:-8091}:80"]
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
+      # Il lit les documents auprès de FlowCloud, sur le réseau Docker (adresse privée).
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    volumes:
+      - onlyoffice-data:/var/www/onlyoffice/Data
+      - onlyoffice-lib:/var/lib/onlyoffice
+
   # Lecture du texte des documents et OCR, pour la recherche.
   tika:
     image: apache/tika:${TIKA_VERSION:-4.3.0-full}
@@ -47,3 +65,5 @@ services:
 
 volumes:
   db:
+  onlyoffice-data:
+  onlyoffice-lib:

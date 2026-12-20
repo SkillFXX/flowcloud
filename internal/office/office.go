@@ -17,9 +17,11 @@ import (
 )
 
 type Config struct {
-	URL       string // adresse du Document Server
-	Secret    string // secret JWT partagé avec lui
-	PublicURL string // adresse à laquelle il joint FlowCloud
+	URL string // adresse du Document Server, telle que le navigateur la joint
+	// InternalURL : adresse par laquelle FlowCloud le joint, si elle diffère (réseau Docker).
+	InternalURL string
+	Secret      string // secret JWT partagé avec lui
+	PublicURL   string // adresse à laquelle il joint FlowCloud
 }
 
 func (c Config) Enabled() bool { return c.URL != "" && c.Secret != "" && c.PublicURL != "" }
@@ -93,14 +95,24 @@ func Kind(ext string) (kind string, editable bool) {
 }
 
 // Download récupère le document produit par OnlyOffice. Seul le serveur configuré est
-// contacté, quelle que soit l'adresse reçue.
+// contacté, quelle que soit l'adresse reçue, qui doit désigner l'un de ses deux noms.
 func (c Config) Download(ctx context.Context, raw string, to io.Writer) error {
 	base, err := url.Parse(c.URL)
 	if err != nil {
 		return err
 	}
 	u, err := url.Parse(raw)
-	if err != nil || !strings.EqualFold(u.Hostname(), base.Hostname()) {
+	if err != nil {
+		return errors.New("adresse de document refusée")
+	}
+	known := strings.EqualFold(u.Hostname(), base.Hostname())
+	if c.InternalURL != "" {
+		if base, err = url.Parse(c.InternalURL); err != nil {
+			return err
+		}
+		known = known || strings.EqualFold(u.Hostname(), base.Hostname())
+	}
+	if !known {
 		return errors.New("adresse de document refusée")
 	}
 	u.Scheme, u.Host = base.Scheme, base.Host

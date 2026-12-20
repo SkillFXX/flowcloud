@@ -353,6 +353,8 @@
 	"shared.title": "Compartidos conmigo",
 	"shares.help": "Lo que has compartido y los recursos compartidos de los espacios que gestionas.",
 	"shares.none": "Aún no hay recursos compartidos.",
+	"space.my_files": "Mis archivos",
+	"space.my_photos": "Mis fotos",
 	"storage.title": "Almacenamiento",
 	"storage.usage_label": "Uso del disco",
 	"storage.used_of": "{used} usados de {total}",

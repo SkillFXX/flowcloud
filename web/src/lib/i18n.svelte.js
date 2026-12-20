@@ -45,3 +45,12 @@ export function t(key, params) {
 	return params ? text.replace(/\{(\w+)\}/g, (all, name) => (name in params ? String(params[name]) : all)) : text;
 }
 
+
+// Les espaces personnels sont créés par le serveur avec un nom français : on les affiche traduits.
+const builtin = { 'Mes fichiers': 'space.my_files', 'Mes photos': 'space.my_photos' };
+export function spaceName(name) {
+	if (builtin[name]) return t(builtin[name]);
+	// Résultats de recherche dans un partage reçu : « Partagé par <nom> ».
+	const from = name.match(/^Partagé par (.+)$/);
+	return from ? t('public.shared_by', { name: from[1] }) : name;
+}

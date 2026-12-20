@@ -353,6 +353,8 @@
 	"shared.title": "与我共享",
 	"shares.help": "您共享的内容，以及您管理的空间中的共享。",
 	"shares.none": "暂无共享。",
+	"space.my_files": "我的文件",
+	"space.my_photos": "我的照片",
 	"storage.title": "存储",
 	"storage.usage_label": "磁盘使用情况",
 	"storage.used_of": "已使用 {used}，共 {total}",

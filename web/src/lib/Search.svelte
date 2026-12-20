@@ -1,5 +1,5 @@
 <script>
-	import { t } from './i18n.svelte.js';
+	import { t, spaceName } from './i18n.svelte.js';
 	import FileIcon from './FileIcon.svelte';
 	import { api, openFile } from './api.js';
 	let { q, navigate, scope = null } = $props();
@@ -58,7 +58,7 @@
 			<li>
 				<button class="link name" onclick={() => open(r)}><FileIcon name={r.name} dir={r.dir} />{r.name}</button>
 				<div class="muted small">
-					{r.where}{parent(r.path) ? ' / ' + parent(r.path) : ''}
+					{spaceName(r.where)}{parent(r.path) ? ' / ' + parent(r.path) : ''}
 					<!-- Un fichier partagé seul n'a pas de dossier à ouvrir. -->
 					{#if r.path}· <button class="link" onclick={() => goTo(r, parent(r.path))}>{t('search.open_folder')}</button>{/if}
 				</div>

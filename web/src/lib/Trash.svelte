@@ -1,5 +1,5 @@
 <script>
-	import { t } from './i18n.svelte.js';
+	import { t, spaceName } from './i18n.svelte.js';
 	import { RotateCcw, Trash2 } from '@lucide/svelte';
 	import FileIcon from './FileIcon.svelte';
 	import { api, formatSize, formatDate } from './api.js';
@@ -43,7 +43,7 @@
 </script>
 
 <header>
-	<h2>{t('trash.title', { name: space.name })}</h2>
+	<h2>{t('trash.title', { name: spaceName(space.name) })}</h2>
 	{#if items.length}<button class="danger" onclick={empty}><Trash2 size={17} />{t('trash.empty_action')}</button>{/if}
 </header>
 {#if error}<p class="error" role="alert">{error}</p>{/if}

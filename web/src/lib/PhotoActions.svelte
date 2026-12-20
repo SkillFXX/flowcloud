@@ -1,5 +1,5 @@
 <script>
-	import { t } from './i18n.svelte.js';
+	import { t, spaceName } from './i18n.svelte.js';
 	// Fenêtre « ajouter à un album » ou « copier/déplacer vers une autre photothèque ».
 	import { api } from './api.js';
 	import Modal from './Modal.svelte';
@@ -55,10 +55,10 @@
 			</form>
 		{:else}
 			{#if space.role !== 'viewer'}
-				<label><input type="checkbox" bind:checked={move} /> {t('photos.move_check', { name: space.name })}</label>
+				<label><input type="checkbox" bind:checked={move} /> {t('photos.move_check', { name: spaceName(space.name) })}</label>
 			{/if}
 			{#each targets as target}
-				<button onclick={() => send(target.id)} disabled={!!progress && !error}>{move ? t('photos.move_to', { name: target.name }) : t('photos.copy_to', { name: target.name })}</button>
+				<button onclick={() => send(target.id)} disabled={!!progress && !error}>{move ? t('photos.move_to', { name: spaceName(target.name) }) : t('photos.copy_to', { name: spaceName(target.name) })}</button>
 			{:else}
 				<p class="muted">{t('photos.no_gallery')}</p>
 			{/each}

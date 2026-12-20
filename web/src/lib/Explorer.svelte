@@ -1,5 +1,5 @@
 <script>
-	import { t } from './i18n.svelte.js';
+	import { t, spaceName } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
@@ -531,7 +531,7 @@
 				onclick={() => navigate({ path: '' })}
 				ondragover={(e) => dragOver(e, '')}
 				ondragleave={() => (over = null)}
-				ondrop={(e) => dropOn(e, '')}><House size={18} />{space.name}</button
+				ondrop={(e) => dropOn(e, '')}><House size={18} />{spaceName(space.name)}</button
 			>
 			{#each crumbs as crumb, i}
 				{const target = $derived(crumbs.slice(0, i + 1).join('/'))}
@@ -651,7 +651,7 @@
 {:else if dialog?.type === 'move'}
 	<Modal title={t('files.move_to')} onclose={() => (dialog = null)}>
 		<div class="stack">
-			<p class="muted">{space.name}{dialog.dir ? ' / ' + dialog.dir : ''}</p>
+			<p class="muted">{spaceName(space.name)}{dialog.dir ? ' / ' + dialog.dir : ''}</p>
 			{#if dialog.dir}<button onclick={() => browse(dialog.dir.split('/').slice(0, -1).join('/'))}>{t('files.parent_folder')}</button>{/if}
 			{#each dialog.folders as f}<button onclick={() => browse(join(dialog.dir, f.name))}><FileIcon name={f.name} dir />{f.name}</button>{/each}
 			<button class="primary" disabled={dialog.dir === path} onclick={() => moveTo(dialog.names, dialog.dir)}>{t('files.move_here')}</button>

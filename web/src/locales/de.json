@@ -353,6 +353,8 @@
 	"shared.title": "Mit mir geteilt",
 	"shares.help": "Was Sie geteilt haben sowie die Freigaben der von Ihnen verwalteten Bereiche.",
 	"shares.none": "Noch keine Freigaben.",
+	"space.my_files": "Meine Dateien",
+	"space.my_photos": "Meine Fotos",
 	"storage.title": "Speicher",
 	"storage.usage_label": "Festplattenbelegung",
 	"storage.used_of": "{used} von {total} belegt",

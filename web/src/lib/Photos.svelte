@@ -1,5 +1,5 @@
 <script>
-	import { t, i18n } from './i18n.svelte.js';
+	import { t, i18n, spaceName } from './i18n.svelte.js';
 	import { untrack } from 'svelte';
 	import { api } from './api.js';
 	import { sendFiles } from './transfers.svelte.js';
@@ -317,7 +317,7 @@
 
 <div class={{ photos: true, selecting }}>
 	<header>
-		<h2>{album ? album.name : space.name}</h2>
+		<h2>{album ? album.name : spaceName(space.name)}</h2>
 		<button onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{#if selecting}<X size={17} />{t('common.cancel')}{:else}<CheckSquare size={17} />{t('files.select')}{/if}</button>
 		{#if canWrite && !album}
 			<label class="button primary"><ImagePlus size={18} />{t('photos.add')}<input type="file" multiple hidden accept="image/*,video/*,.heic,.heif" onchange={picked} /></label>

@@ -1,5 +1,5 @@
 <script>
-	import { t, i18n } from './i18n.svelte.js';
+	import { t, i18n, spaceName } from './i18n.svelte.js';
 	// Panneau de droite : propriétés, accès, partages et historique d'un élément.
 	import { Share2, X } from '@lucide/svelte';
 	import { api, formatSize } from './api.js';
@@ -68,7 +68,7 @@
 				<dt>{t('common.type')}</dt>
 				<dd>{info.dir ? t('details.folder') : name.includes('.') ? t('details.file_ext', { ext: name.split('.').pop().toUpperCase() }) : t('details.file')}</dd>
 				<dt>{t('details.location')}</dt>
-				<dd>{space.name}{parent ? ' / ' + parent : ''}</dd>
+				<dd>{spaceName(space.name)}{parent ? ' / ' + parent : ''}</dd>
 				<dt>{t('details.size')}</dt>
 				<dd>{formatSize(info.size)} ({t('details.bytes', { n: info.size.toLocaleString(i18n.locale) })})</dd>
 				{#if info.dir}

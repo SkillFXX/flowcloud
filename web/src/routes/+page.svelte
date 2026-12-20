@@ -1,5 +1,5 @@
 <script>
-	import { t } from '#lib/i18n.svelte.js';
+	import { t, spaceName } from '#lib/i18n.svelte.js';
 	import Transfers from '#lib/Transfers.svelte';
 	import UpdateNotice from '#lib/UpdateNotice.svelte';
 	import { goto } from '$app/navigation';
@@ -171,7 +171,7 @@
 			<div class="brand"><Logo /></div>
 			<nav aria-label={t('nav.main')}>
 				{#each spaces.filter((s) => s.kind === 'files') as s}
-					{@render link(view === 'files' && space.id === s.id && !activePin, House, s.name, () => navigate({ space: s.id }))}
+					{@render link(view === 'files' && space.id === s.id && !activePin, House, spaceName(s.name), () => navigate({ space: s.id }))}
 				{/each}
 				{#each pins.list as p (p.id)}
 					<div class="row pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
@@ -181,7 +181,7 @@
 				{/each}
 				<div class="group">{t('nav.galleries')}</div>
 				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
-					{@render link(view === 'files' && space.id === s.id, Image, s.name, () => navigate({ space: s.id }))}
+					{@render link(view === 'files' && space.id === s.id, Image, spaceName(s.name), () => navigate({ space: s.id }))}
 				{/each}
 				{#each spaces.filter((s) => s.gallery) as s (s.id)}
 					<div class="row" role="presentation" oncontextmenu={(e) => s.role === 'manager' && (e.preventDefault(), (sharing = s))}>

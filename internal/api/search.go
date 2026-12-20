@@ -102,8 +102,24 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	// « in » restreint la recherche à un dossier (et ses sous-dossiers) d'un espace ou d'un partage reçu.
+	in := r.URL.Query().Get("in")
+	inPath, err := storage.Clean(r.URL.Query().Get("inpath"))
+	if err != nil {
+		return err
+	}
 	for _, sc := range scopes {
-		rows, err := s.DB.Query(r.Context(), searchSQL, sc.space, sc.prefix, like, q, prefixQuery(q))
+		from := sc.prefix
+		if in != "" {
+			if sc.id != in {
+				continue
+			}
+			from = path.Join(sc.prefix, inPath)
+			if from == "." {
+				from = ""
+			}
+		}
+		rows, err := s.DB.Query(r.Context(), searchSQL, sc.space, from, like, q, prefixQuery(q))
 		if err != nil {
 			return err
 		}

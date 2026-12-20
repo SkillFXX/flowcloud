@@ -1,7 +1,7 @@
 <script>
 	import FileIcon from './FileIcon.svelte';
 	import { api, openFile } from './api.js';
-	let { q, navigate } = $props();
+	let { q, navigate, scope = null } = $props();
 	let results = $state(null);
 	let status = $state({ pending: 0, failed: 0 });
 	let error = $state('');
@@ -9,7 +9,7 @@
 	async function load() {
 		const asked = q;
 		try {
-			const [found, st] = await Promise.all([api('GET', `/search?q=${encodeURIComponent(asked)}`), api('GET', '/search/status')]);
+			const [found, st] = await Promise.all([api('GET', `/search?q=${encodeURIComponent(asked)}${scope ? `&in=${encodeURIComponent(scope.space)}&inpath=${encodeURIComponent(scope.path)}` : ''}`), api('GET', '/search/status')]);
 			if (asked !== q) return;
 			results = found;
 			status = st;
@@ -20,6 +20,8 @@
 	}
 	$effect(() => {
 		q;
+		scope?.space;
+		scope?.path;
 		results = null;
 		load();
 	});
@@ -42,7 +44,7 @@
 
 </script>
 
-<h2>Résultats pour « {q} »</h2>
+<h2>Résultats pour « {q} »{scope ? ` dans ${scope.path ? '« ' + scope.path.split('/').pop() + ' »' : 'ce dossier'}` : ''}</h2>
 {#if status.pending}
 	<p class="muted">{status.pending} fichier(s) encore en cours d’analyse. <button class="link" onclick={load}>Actualiser</button></p>
 {/if}

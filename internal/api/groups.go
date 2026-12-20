@@ -67,6 +67,27 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request, _ user) err
 	return writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
 }
 
+func (s *Server) renameGroup(w http.ResponseWriter, r *http.Request, _ user) error {
+	var in struct{ Name string }
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	id, err := pathID(r, "id")
+	if err != nil || in.Name == "" || len(in.Name) > 100 {
+		return errBadInput
+	}
+	tag, err := s.DB.Exec(r.Context(), `UPDATE groups SET name = $2 WHERE id = $1`, id, in.Name)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return storage.ErrNotFound
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 // lockGroup verrouille le groupe le temps de la transaction.
 func lockGroup(r *http.Request, tx pgx.Tx) (id int64, err error) {
 	if id, err = pathID(r, "id"); err != nil {

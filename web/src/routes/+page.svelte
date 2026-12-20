@@ -4,10 +4,11 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
-		HardDrive, Image, LogOut, Menu as MenuIcon, Moon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Sun, Trash2,
+		HardDrive, Image, LogOut, Menu as MenuIcon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Trash2,
 		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Images
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
+	import { busy, primary } from '#lib/keys.js';
 	import { shell, pins, loadPins, togglePin } from '#lib/shell.svelte.js';
 	import Login from '#lib/Login.svelte';
 	import Logo from '#lib/Logo.svelte';
@@ -18,7 +19,7 @@
 	import Trash from '#lib/Trash.svelte';
 	import Settings from '#lib/Settings.svelte';
 	import { display, loadPeople } from '#lib/people.svelte.js';
-	import { theme, applyTheme, chooseTheme } from '#lib/theme.svelte.js';
+	import { applyTheme } from '#lib/theme.svelte.js';
 	import Avatar from '#lib/Avatar.svelte';
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
@@ -41,10 +42,23 @@
 	const path = $derived(params.get('path') || '');
 	const q = $derived(params.get('q') || '');
 
+	// « Ce dossier » : le dossier affiché et ses sous-dossiers. Proposé dans l'explorateur, et sur la page
+	// des résultats d'une recherche déjà limitée à un dossier.
+	const hereKey = $derived(view === 'shared' && incoming?.dir ? `p${incoming.id}` : view === 'files' && space?.kind === 'files' ? String(space.id) : '');
+	const searchedIn = $derived(params.get('in') || '');
+	let where = $state('all');
+	$effect(() => {
+		where = view === 'search' ? (searchedIn ? 'here' : 'all') : 'all';
+	});
+
 	function search(event) {
 		event.preventDefault();
 		const value = new FormData(event.currentTarget).get('q').trim();
-		if (value.length >= 2) goto(`?${new URLSearchParams({ view: 'search', q: value })}`);
+		if (value.length < 2) return;
+		const query = { view: 'search', q: value };
+		if (where === 'here' && hereKey) Object.assign(query, { in: hereKey, inpath: path });
+		else if (where === 'here' && searchedIn) Object.assign(query, { in: searchedIn, inpath: params.get('inpath') || '' });
+		goto(`?${new URLSearchParams(query)}`);
 	}
 	const space = $derived(spaces.find((s) => s.id === Number(params.get('space'))) ?? spaces.find((s) => s.kind === 'files'));
 
@@ -71,6 +85,7 @@
 		page.url.search;
 		drawer = false;
 		if (status?.user) {
+			api('GET', '/storage').then((d) => (disk = d), () => {});
 			api('GET', '/shared-with-me').then((list) => (received = list), (e) => (error = e.message));
 			loadPins().catch(() => {});
 		}
@@ -111,8 +126,6 @@
 		menu = { x: event.clientX, y: event.clientY, items: [{ label: 'Retirer des épinglés', icon: PinOff, run: () => togglePin(p.space, p.path) }] };
 	}
 
-	const toggleTheme = () => chooseTheme(theme.shown === 'dark' ? 'light' : 'dark').catch(() => {});
-
 	async function logout() {
 		await api('POST', '/logout');
 		location.href = '/';
@@ -123,11 +136,14 @@
 		menu = { x: box.left, y: box.bottom + 6, items };
 	}
 
-	// « / » place le curseur dans la recherche.
+	// « / » ou Ctrl+F placent le curseur dans la recherche.
 	function keydown(event) {
-		if (event.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || !searchInput) return;
+		if (!searchInput || document.querySelector('dialog[open]')) return;
+		const find = primary(event) && event.key.toLowerCase() === 'f';
+		if (!find && (event.key !== '/' || busy(event))) return;
 		event.preventDefault();
 		searchInput.focus();
+		searchInput.select();
 	}
 </script>
 
@@ -183,7 +199,7 @@
 				<div class="card storage">
 					<strong><HardDrive size={17} />Stockage</strong>
 					<meter min="0" max={disk.total} value={disk.used} aria-label="Occupation du disque"></meter>
-					<span class="muted">{formatSize(disk.used)} sur {formatSize(disk.total)}</span>
+					<span class="muted">{formatSize(disk.used)} utilisés sur {formatSize(disk.total)}</span>
 				</div>
 			{/if}
 			{#if status.user.admin}<UpdateNotice />{/if}
@@ -213,13 +229,15 @@
 				{:else}
 				<form class="search" role="search" onsubmit={search}>
 					<SearchIcon size={18} />
-					<input bind:this={searchInput} type="search" name="q" aria-label="Rechercher" placeholder="Rechercher ( / )" value={q} />
+					<input bind:this={searchInput} type="search" name="q" aria-label="Rechercher" placeholder="Rechercher ( / ou Ctrl+F )" value={q} />
+					{#if hereKey || searchedIn}
+						<select aria-label="Où chercher" bind:value={where}>
+							<option value="all">Partout</option>
+							<option value="here">Ce dossier</option>
+						</select>
+					{/if}
 				</form>
 				{/if}
-				<button class="icon" aria-label="Changer de thème" title="Thème clair ou sombre" onclick={toggleTheme}>
-					{#if theme.shown === 'dark'}<Sun size={20} />{:else}<Moon size={20} />{/if}
-				</button>
-				<button class="icon" aria-label="Paramètres" title="Paramètres" onclick={() => navigate({ view: 'settings' })}><Settings2 size={20} /></button>
 				<button
 					class="account"
 					aria-label="Compte {display(status.user.username)}"
@@ -232,7 +250,7 @@
 			</header>
 			<main>
 				{#if view === 'search' && q}
-					<div class="panel"><Search {q} {navigate} /></div>
+					<div class="panel"><Search {q} {navigate} scope={searchedIn ? { space: searchedIn, path: params.get('inpath') || '' } : null} /></div>
 				{:else if view === 'settings'}
 					<div class="panel"><Settings user={status.user} tab={params.get('tab')} {navigate} onchange={load} /></div>
 				{:else if view === 'shares'}
@@ -432,8 +450,20 @@
 		border: 0;
 		outline: 0;
 		background: none;
-		padding: 0;
+		/* Sans marge, l'arrondi du champ rogne la première lettre et colle le curseur au bord. */
+		padding: 0 0.3rem;
+		border-radius: 0;
 		color: var(--text);
+	}
+	.search select {
+		flex: none;
+		min-height: 0;
+		height: 2rem;
+		border: 0;
+		padding: 0 0.4rem;
+		background: var(--card);
+		color: var(--text);
+		border-radius: 8px;
 	}
 	.selection {
 		display: flex;

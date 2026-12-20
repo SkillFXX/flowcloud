@@ -8,6 +8,7 @@
 	import PhotoActions from './PhotoActions.svelte';
 	import Memories from './Memories.svelte';
 	import Scrubber from './Scrubber.svelte';
+	import { busy, primary } from './keys.js';
 
 	let { space, spaces, album = null } = $props();
 	let selecting = $state(false);
@@ -249,6 +250,19 @@
 
 	const removeFromAlbum = () => forSelected((ids) => api('DELETE', `/albums/${album.id}/items`, { media: ids }));
 
+	// Ctrl+A sélectionne toutes les photos affichées (celles de l'album, le cas échéant), Suppr les met à la corbeille.
+	function keydown(event) {
+		if (busy(event) || open !== null || memory) return;
+		if (primary(event) && event.key.toLowerCase() === 'a') {
+			event.preventDefault();
+			selecting = true;
+			selectRange(0, total - 1);
+		} else if (!event.ctrlKey && !event.metaKey && !event.altKey && selecting) {
+			if (event.key === 'Escape') stopSelecting();
+			else if (event.key === 'Delete' && selected.size && canWrite) (event.preventDefault(), trashSelected());
+		}
+	}
+
 	function clicked(event, item, index) {
 		const range = event.shiftKey && anchor !== null;
 		const tick = !!event.target.closest('.pick'); // le rond de la photo
@@ -297,6 +311,8 @@
 
 	const duration = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 <div class={{ photos: true, selecting }}>
 	<header>

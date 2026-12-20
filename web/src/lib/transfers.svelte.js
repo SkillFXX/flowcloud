@@ -19,3 +19,18 @@ export async function sendFiles(space, items, onSent) {
 		await onSent?.();
 	}
 }
+
+// Une opération du serveur sans progression mesurable (extraction d'une archive) : elle prend place
+// dans la même liste que les envois. Renvoie ce que renvoie l'opération.
+export async function runTask(name, action) {
+	transfers.list.push({ name, size: 0, sent: 0, error: '', done: false, duplicate: false, task: true });
+	const t = transfers.list[transfers.list.length - 1];
+	try {
+		const out = await action();
+		t.done = true;
+		return out;
+	} catch (e) {
+		t.error = e.message;
+		throw e;
+	}
+}

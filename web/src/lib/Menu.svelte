@@ -13,7 +13,9 @@
 <div class="veil" role="presentation" onclick={onclose} oncontextmenu={(e) => (e.preventDefault(), onclose())}></div>
 <div class="menu" role="menu" style:left="{left}px" style:top="{top}px" bind:offsetWidth={width} bind:offsetHeight={height}>
 	{#each items.filter(Boolean) as item}
-		{#if item.href}
+		{#if item.separator}
+			<hr />
+		{:else if item.href}
 			<a role="menuitem" href={item.href} onclick={onclose}>
 				{#if item.icon}<item.icon size={18} />{/if}{item.label}
 			</a>
@@ -62,6 +64,13 @@
 	button:hover,
 	a:hover {
 		background: var(--hover);
+	}
+	hr {
+		width: 100%;
+		height: 0;
+		margin: 0.3rem 0;
+		border: 0;
+		border-top: 1px solid var(--line);
 	}
 	button.danger {
 		color: var(--danger);

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -69,22 +70,48 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 }
 
 func (s *Server) diskUsage(w http.ResponseWriter, r *http.Request, u user) error {
-	// Avec un quota, c'est lui qui intéresse la personne, pas le disque du serveur.
+	used, err := s.cachedUsage(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	// Avec un quota, c'est lui qui intéresse la personne.
 	var quota int64
 	if err := s.DB.QueryRow(r.Context(), `SELECT quota FROM users WHERE id = $1`, u.ID).Scan(&quota); err != nil {
 		return err
 	}
 	if quota > 0 {
-		used, err := s.usage(r.Context(), u.ID)
-		if err != nil {
-			return err
-		}
 		return writeJSON(w, http.StatusOK, map[string]uint64{"total": uint64(quota), "used": uint64(used)})
 	}
+	// Sans quota : ce que la personne occupe, sur ce qu'elle occupe plus la place libre du disque.
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(s.Store.UploadDir(), &st); err != nil {
 		return err
 	}
-	total := st.Blocks * uint64(st.Bsize)
-	return writeJSON(w, http.StatusOK, map[string]uint64{"total": total, "used": total - st.Bavail*uint64(st.Bsize)})
+	free := st.Bavail * uint64(st.Bsize)
+	return writeJSON(w, http.StatusOK, map[string]uint64{"total": uint64(used) + free, "used": uint64(used)})
+}
+
+// Mesurer le disque parcourt tous les fichiers : le résultat est gardé quelques secondes.
+var usageCache struct {
+	sync.Mutex
+	at   map[int64]time.Time
+	used map[int64]int64
+}
+
+func (s *Server) cachedUsage(ctx context.Context, id int64) (int64, error) {
+	c := &usageCache
+	c.Lock()
+	defer c.Unlock()
+	if t, ok := c.at[id]; ok && time.Since(t) < 20*time.Second {
+		return c.used[id], nil
+	}
+	used, err := s.usage(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if c.at == nil {
+		c.at, c.used = map[int64]time.Time{}, map[int64]int64{}
+	}
+	c.at[id], c.used[id] = time.Now(), used
+	return used, nil
 }

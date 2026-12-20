@@ -96,13 +96,39 @@ func TestSearch(t *testing.T) {
 	}
 	bob.want(200, "GET", "/api/spaces/"+got[0].Space+"/content?path="+url.QueryEscape(got[0].Path), nil)
 
+	// Limitée à un dossier : lui et ses sous-dossiers seulement ; dans un partage, relatif au partage.
+	scoped := func(c client, q, in, inPath string) []result {
+		t.Helper()
+		var out []result
+		json.Unmarshal([]byte(c.want(200, "GET", "/api/search?q="+url.QueryEscape(q)+"&in="+in+"&inpath="+url.QueryEscape(inPath), nil)), &out)
+		return out
+	}
+	os.MkdirAll(filepath.Join(root, "Partage", "Sous"), 0o750)
+	os.WriteFile(filepath.Join(root, "Partage", "Sous", "autre.txt"), []byte("Une autre électricité"), 0o640)
+	scan()
+	if got := scoped(alice, "électricité", "1", "Partage"); len(got) != 2 {
+		t.Errorf("dans Partage : %+v", got)
+	}
+	if got := scoped(alice, "électricité", "1", "Partage/Sous"); len(got) != 1 || got[0].Path != "Partage/Sous/autre.txt" {
+		t.Errorf("dans Partage/Sous : %+v", got)
+	}
+	if got := scoped(alice, "électricité", "1", ""); len(got) != 3 {
+		t.Errorf("dans tout l'espace : %+v", got)
+	}
+	if got := scoped(bob, "électricité", got[0].Space, "Sous"); len(got) != 1 || got[0].Path != "Sous/autre.txt" {
+		t.Errorf("dans le sous-dossier d'un partage : %+v", got)
+	}
+	if got := scoped(bob, "électricité", "1", ""); len(got) != 0 {
+		t.Errorf("l'espace d'un autre : %+v", got)
+	}
+
 	// Renommé hors de l'application : retrouvé sans nouvelle analyse.
 	os.Rename(filepath.Join(root, "prive.txt"), filepath.Join(root, "renomme.txt"))
 	if got := find(alice, "secrète"); len(got) != 0 {
 		t.Errorf("un résultat périmé ne doit pas sortir : %+v", got)
 	}
 	scan()
-	if got := find(alice, "secrète"); len(got) != 1 || got[0].Name != "renomme.txt" || calls.Load() != 2 {
+	if got := find(alice, "secrète"); len(got) != 1 || got[0].Name != "renomme.txt" || calls.Load() != 3 {
 		t.Errorf("après renommage : %+v, analyses %d", got, calls.Load())
 	}
 	// Modifié : analysé de nouveau. Supprimé : disparaît.
@@ -125,7 +151,7 @@ func TestSearch(t *testing.T) {
 	os.Rename(root+".ailleurs", root)
 	before := calls.Load()
 	scan()
-	if calls.Load() != before || len(find(alice, "electricite")) != 1 {
+	if calls.Load() != before || len(find(alice, "electricite")) != 2 {
 		t.Error("l'index a été perdu")
 	}
 }

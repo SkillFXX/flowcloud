@@ -46,7 +46,15 @@ identifiants de code en anglais.
   sur le disque et n'est pas montré. L'annuaire ne montre pas les adresses aux autres.
 - « Rescanner » n'existe que dans l'administration. Un envoi (fichiers ou photos) a le même suivi
   en bas à droite ; une vignette pas encore prête est un squelette animé, sans compteur.
-- Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour.
+- Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour. Un fichier qui n'est
+  ni bureautique, ni image, ni vidéo, ni PDF est ouvert dans l'éditeur de code (CodeMirror, coloration
+  selon l'extension, Ctrl+S) s'il est du texte UTF-8 de moins de 2 Mio (`PUT /spaces/{space}/text`).
+- Raccourcis de l'explorateur : Ctrl+A, Ctrl+C/X/V (copier-coller entre dossiers, espaces et partages ;
+  couper = déplacer, dans un même espace), Suppr, F2, Entrée, Échap ; Ctrl+F ou « / » : recherche.
+  Sélection à la souris par zone. Copies et extractions passent par la liste en bas à droite.
+- La recherche peut se limiter au dossier affiché et ses sous-dossiers (`in`, `inpath`).
+- Stockage affiché : ce que la personne occupe, sur ce qu'elle occupe plus l'espace libre du disque
+  (ou son quota).
 
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).

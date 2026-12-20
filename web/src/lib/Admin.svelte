@@ -58,6 +58,7 @@
 			const { name, email, password, admin } = dialog;
 			return run(() => api('POST', '/users', { name, email: email.trim(), password, admin }), 'Compte créé.');
 		}
+		if (dialog.type === 'rename') return run(() => api('PUT', `/groups/${dialog.id}`, { name: dialog.name }), 'Groupe renommé.');
 		run(async () => (groupId = (await api('POST', '/groups', { name: dialog.name })).id), 'Groupe créé. Ajoutez-y des membres.');
 	}
 
@@ -107,7 +108,10 @@
 		<section class="card">
 			<header>
 				<h3>{group.name}</h3>
-				<button class="danger" onclick={removeGroup}><Trash2 size={17} />Supprimer le groupe</button>
+				<div class="actions">
+					<button onclick={() => (dialog = { type: 'rename', id: group.id, name: group.name })}><Pencil size={17} />Renommer</button>
+					<button class="danger" onclick={removeGroup}><Trash2 size={17} />Supprimer</button>
+				</div>
 			</header>
 
 			<h4>Membres</h4>
@@ -158,11 +162,11 @@
 
 {#if dialog}
 	<Modal
-		title={dialog.type === 'user' ? 'Nouveau compte' : 'Nouveau groupe'}
+		title={dialog.type === 'user' ? 'Nouveau compte' : dialog.type === 'rename' ? 'Renommer le groupe' : 'Nouveau groupe'}
 		onclose={() => (dialog = null)}
 	>
 		<form onsubmit={submit}>
-			{#if dialog.type === 'group'}
+			{#if dialog.type === 'group' || dialog.type === 'rename'}
 				<!-- svelte-ignore a11y_autofocus -->
 				<input type="text" placeholder="Nom du groupe (Famille, Asso…)" aria-label="Nom du groupe" required autofocus bind:value={dialog.name} />
 			{:else}
@@ -205,6 +209,11 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 0.6rem;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 	h4 {
 		margin: 1rem 0 0.4rem;

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io"
 	"mime"
 	"net/http"
 	"os"
@@ -340,6 +341,68 @@ func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request, u user) erro
 		if _, err := s.DB.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id); err != nil {
 			return err
 		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+const maxText = 5 << 20
+
+// saveText remplace le contenu d'un fichier texte modifié dans l'éditeur du site.
+func (s *Server) saveText(w http.ResponseWriter, r *http.Request, u user) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxText))
+	if err != nil {
+		return fail(http.StatusRequestEntityTooLarge, "fichier trop gros pour l'éditeur")
+	}
+	ctx := r.Context()
+	target := r.URL.Query().Get("path")
+	if _, err := s.resolve(r, u, target, true); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(s.Store.UploadDir(), "text-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.Write(body)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return werr
+	}
+	if err := os.Chmod(tmp.Name(), 0o640); err != nil {
+		return err
+	}
+
+	s.tree.Lock()
+	defer s.tree.Unlock()
+	l, err := s.resolve(r, u, target, true)
+	if err != nil {
+		return err
+	}
+	old, err := os.Lstat(l.Full)
+	if err != nil || !old.Mode().IsRegular() {
+		return storage.ErrNotFound
+	}
+	if grow := int64(len(body)) - old.Size(); grow > 0 {
+		if err := s.checkQuota(ctx, l.Space, grow); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(tmp.Name(), l.Full); err != nil {
+		return err
+	}
+	info, err := os.Lstat(l.Full)
+	if err != nil {
+		return err
+	}
+	s.record(ctx, l.Space, l.Path, u.ID, "edited", "")
+	// Le remplacement change l'inode : les partages de ce fichier doivent suivre.
+	_, err = s.DB.Exec(ctx, `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3 AND trash_id IS NULL`,
+		l.Space, l.Path, storage.Inode(old), storage.Inode(info))
+	if err != nil {
+		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

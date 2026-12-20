@@ -12,7 +12,7 @@
 {#if list.length}
 	<aside class="card" aria-label="Envois">
 		<header>
-			<strong>Envois {list.filter((t) => t.done).length}/{list.length}</strong>
+			<strong>{list.every((t) => t.task) ? 'Opérations' : list.some((t) => t.task) ? 'Transferts' : 'Envois'} {list.filter((t) => t.done).length}/{list.length}</strong>
 			{#if duplicates}<span class="muted">{duplicates} déjà présente{duplicates > 1 ? 's' : ''}</span>{/if}
 			{#if finished}<button class="icon" aria-label="Fermer" onclick={() => (transfers.list = [])}><X size={18} /></button>{/if}
 		</header>
@@ -21,7 +21,7 @@
 				<span class="ellipsis">{t.name}</span>
 				{#if t.error}<span class="error">{t.error}</span>
 				{:else if t.duplicate}<span class="muted">Déjà présente</span>
-				{:else}<progress max={t.size || 1} value={t.done ? t.size || 1 : t.sent}></progress>{/if}
+				{:else}<progress max={t.size || 1} value={t.task ? (t.done ? 1 : undefined) : t.done ? t.size || 1 : t.sent}></progress>{/if}
 			</div>
 		{/each}
 	</aside>

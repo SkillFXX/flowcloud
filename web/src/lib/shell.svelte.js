@@ -14,3 +14,6 @@ export async function togglePin(space, path) {
 	else await api('POST', '/pins', { space: String(space), path });
 	await loadPins();
 }
+
+// Presse-papiers des fichiers : copier ou couper ici, coller dans n'importe quel dossier.
+export const clipboard = $state({ space: '', dir: '', names: [], cut: false });

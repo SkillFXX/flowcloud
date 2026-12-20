@@ -1,11 +1,12 @@
 <script>
-	import { PackageOpen,
+	import { PackageOpen, Copy, Scissors, ClipboardPaste,
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
 	import { api, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
-	import { sendFiles } from './transfers.svelte.js';
-	import { shell, findPin, loadPins, togglePin } from './shell.svelte.js';
+	import { sendFiles, runTask } from './transfers.svelte.js';
+	import { busy, primary } from './keys.js';
+	import { shell, clipboard, findPin, loadPins, togglePin } from './shell.svelte.js';
 	import Modal from './Modal.svelte';
 	import Menu from './Menu.svelte';
 	import FileIcon from './FileIcon.svelte';
@@ -21,7 +22,6 @@
 	let menu = $state(null); // { x, y, items }
 	let dragging = $state(false); // fichiers venus de l'ordinateur
 	let moving = $state([]); // noms déplacés à la souris
-	let extracting = $state(''); // archive en cours d'extraction
 	let over = $state(null); // dossier survolé
 	let view = $state(localStorage.getItem('view') || 'grid');
 	let sort = $state(localStorage.getItem('sort') || 'name');
@@ -72,14 +72,26 @@
 		refresh();
 	});
 
-	const newItems = () => [
-		{ label: 'Envoyer des fichiers', icon: Upload, run: () => filePicker.click() },
-		{ label: 'Envoyer un dossier', icon: FolderUp, run: () => dirPicker.click() },
-		{ label: 'Nouveau dossier', icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) },
-		{ label: 'Document texte', icon: FileText, run: () => newDocument('docx') },
-		{ label: 'Tableur', icon: FileSpreadsheet, run: () => newDocument('xlsx') },
-		{ label: 'Présentation', icon: Presentation, run: () => newDocument('pptx') }
-	];
+	// Assemble des groupes d'actions en les séparant d'un trait ; les groupes vides disparaissent.
+	const sections = (...groups) =>
+		groups
+			.map((g) => g.filter(Boolean))
+			.filter((g) => g.length)
+			.flatMap((g, i) => (i ? [{ separator: true }, ...g] : g));
+
+	const newItems = () =>
+		sections(
+			[
+				{ label: 'Envoyer des fichiers', icon: Upload, run: () => filePicker.click() },
+				{ label: 'Envoyer un dossier', icon: FolderUp, run: () => dirPicker.click() }
+			],
+			[{ label: 'Nouveau dossier', icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) }],
+			[
+				{ label: 'Document texte', icon: FileText, run: () => newDocument('docx') },
+				{ label: 'Tableur', icon: FileSpreadsheet, run: () => newDocument('xlsx') },
+				{ label: 'Présentation', icon: Presentation, run: () => newDocument('pptx') }
+			]
+		);
 	const newDocument = (ext) => (dialog = { type: 'document', name: '', ext });
 
 	$effect(() => {
@@ -110,8 +122,10 @@
 						one && canWrite && isZip(one) && extractItem(one),
 						one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry: one }) },
 						one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: one.name, name: one.name }) },
-						one && { label: 'Détails', icon: Info, run: () => (details = one.name) },
+						{ label: 'Copier (Ctrl+C)', icon: Copy, run: () => copy(names) },
+						canWrite && { label: 'Couper (Ctrl+X)', icon: Scissors, run: () => copy(names, true) },
 						canWrite && { label: 'Déplacer', icon: FolderInput, run: () => startMove(names) },
+						one && { label: 'Détails', icon: Info, run: () => (details = one.name) },
 						canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }
 					].filter(Boolean)
 				}
@@ -140,25 +154,140 @@
 
 	const isZip = (entry) => !entry.dir && /\.zip$/i.test(entry.name);
 
+	// L'extraction apparaît dans la liste en bas à droite, comme un envoi.
 	async function extract(name) {
-		const [id, target] = [space.id, join(path, name)];
-		extracting = name;
+		const [id, target, dir] = [space.id, join(path, name), path];
 		selected = [];
 		try {
-			await api('POST', `/spaces/${id}/extract`, { path: target });
-			error = '';
-			await refresh();
-		} catch (e) {
-			await refresh();
-			error = `${name} : ${e.message}`;
+			await runTask(`Extraction de ${name}`, () => api('POST', `/spaces/${id}/extract`, { path: target }));
+		} catch {
+			// l'erreur est affichée dans la liste
 		}
-		extracting = '';
+		if (id === space.id && dir === path) await refresh();
 	}
 	const extractItem = (entry) => ({
 		label: 'Extraire',
 		icon: PackageOpen,
-		run: () => extracting || extract(entry.name)
+		run: () => extract(entry.name)
 	});
+
+	// Copier ou couper se souvient des éléments ; coller les copie ici, ou les déplace s'ils étaient coupés.
+	function copy(names, cut = false) {
+		Object.assign(clipboard, { space: String(space.id), dir: path, names: [...names], cut });
+		error = '';
+	}
+	const cutHere = $derived(clipboard.cut && clipboard.space === String(space.id) && clipboard.dir === path ? clipboard.names : []);
+
+	async function paste(dir = path) {
+		if (!canWrite || !clipboard.names.length) return;
+		const { space: from, dir: source, names, cut } = clipboard;
+		if (cut && from !== String(space.id)) {
+			error = 'Couper-coller ne fonctionne qu’à l’intérieur d’un même espace : utilisez « Copier ».';
+			return;
+		}
+		const [id, here] = [space.id, path];
+		error = '';
+		const failures = [];
+		if (cut) {
+			for (const n of names) {
+				if (source === dir) continue;
+				try {
+					await api('POST', `/spaces/${id}/move`, { from: join(source, n), to: join(dir, n) });
+				} catch (e) {
+					failures.push(`${n} : ${e.message}`);
+				}
+			}
+			Object.assign(clipboard, { names: [], cut: false });
+		} else {
+			await Promise.all(
+				names.map((n) =>
+					runTask(`Copie de ${n}`, () => api('POST', `/spaces/${id}/copy`, { space: from, from: join(source, n), to: dir })).catch(() => {})
+				)
+			);
+		}
+		if (failures.length) error = failures.join(' · ');
+		if (id === space.id && here === path) {
+			selected = [];
+			await refresh();
+		}
+	}
+	const pasteItem = (dir) =>
+		canWrite && clipboard.names.length && {
+			label: dir === path ? 'Coller' : 'Coller dans ce dossier',
+			icon: ClipboardPaste,
+			run: () => paste(dir)
+		};
+
+	function keydown(event) {
+		if (busy(event) || menu) return;
+		const names = [...selected];
+		if (primary(event)) {
+			const key = event.key.toLowerCase();
+			if (key === 'a') {
+				event.preventDefault();
+				selected = entries.map((e) => e.name);
+			} else if (key === 'c' && names.length) {
+				event.preventDefault();
+				copy(names);
+			} else if (key === 'x' && names.length && canWrite) {
+				event.preventDefault();
+				copy(names, true);
+			} else if (key === 'v' && clipboard.names.length && canWrite) {
+				event.preventDefault();
+				paste();
+			}
+			return;
+		}
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key === 'Escape') {
+			if (selected.length) selected = [];
+			else details = null;
+		} else if (event.key === 'Delete' && names.length && canWrite) {
+			event.preventDefault();
+			remove(names);
+		} else if (event.key === 'F2' && names.length === 1 && canWrite) {
+			event.preventDefault();
+			dialog = { type: 'rename', from: names[0], name: names[0] };
+		} else if (event.key === 'Enter' && names.length === 1 && !/^(BUTTON|A)$/.test(event.target.tagName)) {
+			const entry = entries.find((e) => e.name === names[0]);
+			if (entry) open(entry);
+		}
+	}
+
+	// Sélection par zone : on appuie dans le vide et on glisse pour entourer des éléments.
+	let zone = $state(null); // { x, y, w, h } en pixels de la fenêtre, pendant le tracé
+	let content;
+
+	function zoneStart(event) {
+		if (event.button !== 0 || event.pointerType !== 'mouse' || event.target.closest('.item, button, a, input, select')) return;
+		const [x0, y0] = [event.pageX, event.pageY];
+		const base = event.ctrlKey || event.metaKey || event.shiftKey ? [...selected] : [];
+		const boxes = [...content.querySelectorAll('li.item')].map((li) => {
+			const r = li.getBoundingClientRect();
+			return { name: li.dataset.name, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+		});
+		let moved = false;
+		const move = (e) => {
+			const [x, y, w, h] = [Math.min(x0, e.pageX), Math.min(y0, e.pageY), Math.abs(e.pageX - x0), Math.abs(e.pageY - y0)];
+			if (!moved && w < 5 && h < 5) return;
+			moved = true;
+			zone = { x: x - scrollX, y: y - scrollY, w, h };
+			const hit = boxes.filter((b) => b.x < x + w && b.x + b.w > x && b.y < y + h && b.y + b.h > y).map((b) => b.name);
+			selected = [...new Set([...base, ...hit])];
+		};
+		const end = () => {
+			removeEventListener('pointermove', move);
+			removeEventListener('pointerup', end);
+			removeEventListener('pointercancel', end);
+			zone = null;
+			// Un simple clic dans le vide désélectionne.
+			if (!moved && !base.length) selected = [];
+		};
+		addEventListener('pointermove', move);
+		addEventListener('pointerup', end);
+		addEventListener('pointercancel', end);
+		event.preventDefault(); // pas de sélection de texte pendant le tracé
+	}
 
 	function toggle(name) {
 		selected = selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name];
@@ -183,22 +312,33 @@
 	function entryMenu(event, entry) {
 		const names = selected.includes(entry.name) ? [...selected] : [entry.name];
 		const one = names.length === 1;
-		showMenu(event, [
-			one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(entry) },
-			{
-				label: entry.dir || !one ? 'Télécharger en ZIP' : 'Télécharger',
-				icon: Download,
-				href: downloadUrl(names)
-			},
-			one && canWrite && isZip(entry) && extractItem(entry),
-			one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) },
-			one && entry.dir && pinItem(join(path, entry.name)),
-			one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
-			one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
-			{ label: selected.includes(entry.name) ? 'Désélectionner' : 'Sélectionner', icon: Check, run: () => toggle(entry.name) },
-			canWrite && { label: 'Déplacer', icon: FolderInput, run: () => startMove(names) },
-			canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }
-		]);
+		showMenu(
+			event,
+			sections(
+				[one && { label: 'Ouvrir', icon: ExternalLink, run: () => open(entry) }, one && canWrite && isZip(entry) && extractItem(entry)],
+				[
+					{
+						label: entry.dir || !one ? 'Télécharger en ZIP' : 'Télécharger',
+						icon: Download,
+						href: downloadUrl(names)
+					},
+					one && canShare && { label: 'Partager', icon: Share2, run: () => (dialog = { type: 'share', entry }) },
+					one && entry.dir && pinItem(join(path, entry.name))
+				],
+				[
+					one && canWrite && { label: 'Renommer', icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
+					{ label: 'Copier', icon: Copy, run: () => copy(names) },
+					canWrite && { label: 'Couper', icon: Scissors, run: () => copy(names, true) },
+					one && entry.dir && pasteItem(join(path, entry.name)),
+					canWrite && { label: 'Déplacer vers…', icon: FolderInput, run: () => startMove(names) }
+				],
+				[
+					{ label: selected.includes(entry.name) ? 'Désélectionner' : 'Sélectionner', icon: Check, run: () => toggle(entry.name) },
+					one && { label: 'Voir les détails', icon: Info, run: () => (details = entry.name) }
+				],
+				[canWrite && { label: 'Mettre à la corbeille', icon: Trash2, danger: true, run: () => remove(names) }]
+			)
+		);
 	}
 
 	function pinItem(target) {
@@ -341,7 +481,8 @@
 {#snippet card(entry)}
 	{const target = $derived(join(path, entry.name))}
 	<li
-		class={{ item: true, dir: entry.dir, selected: selected.includes(entry.name), over: entry.dir && over === target, moving: moving.includes(entry.name) }}
+		data-name={entry.name}
+		class={{ item: true, dir: entry.dir, selected: selected.includes(entry.name), over: entry.dir && over === target, moving: moving.includes(entry.name) || cutHere.includes(entry.name) }}
 		draggable={canWrite}
 		ondragstart={(e) => dragStart(e, entry)}
 		ondragend={dragEnd}
@@ -372,12 +513,14 @@
 			<button class="preview" tabindex="-1" aria-hidden="true" onclick={(e) => clicked(e, entry)}>
 				<FileIcon name={entry.name} size={52} />
 				{#if previewable.test(entry.name)}
-					<img src={thumbUrl(space.id, target, entry.modified)} alt="" loading="lazy" draggable="false" onerror={(e) => e.currentTarget.remove()} />
+					<img src={thumbUrl(space.id, target, entry.modified)} alt="" loading="lazy" draggable="false" onload={(e) => e.currentTarget.parentElement.classList.add('ready')} onerror={(e) => e.currentTarget.remove()} />
 				{/if}
 			</button>
 		{/if}
 	</li>
 {/snippet}
+
+<svelte:window onkeydown={keydown} />
 
 <div class="explorer">
 	<div class="bar">
@@ -427,17 +570,18 @@
 		</div>
 	</div>
 
-	{#if extracting}<p class="muted" role="status">Extraction de « {extracting} »…</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	<div class="main">
 	<section
 		class={{ content: true, dragging, list: view === 'list' }}
 		aria-label="Contenu du dossier"
+		bind:this={content}
+		onpointerdown={zoneStart}
 		ondragover={(e) => hasFiles(e) && (e.preventDefault(), (dragging = true))}
 		ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget) && (dragging = false)}
 		ondrop={dropHere}
-		oncontextmenu={(e) => canWrite && showMenu(e, newItems())}
+		oncontextmenu={(e) => canWrite && showMenu(e, sections(newItems(), [pasteItem(path)]))}
 	>
 		{#if folders.length}
 			<h3>Dossiers</h3>
@@ -471,6 +615,8 @@
 	{/if}
 	</div>
 </div>
+
+{#if zone}<div class="zone" style:left="{zone.x}px" style:top="{zone.y}px" style:width="{zone.w}px" style:height="{zone.h}px"></div>{/if}
 
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
@@ -561,6 +707,13 @@
 		border-radius: var(--radius);
 		padding: 0.4rem 1.1rem 1.1rem;
 	}
+	.zone {
+		position: fixed;
+		z-index: 10;
+		pointer-events: none;
+		background: color-mix(in srgb, var(--accent) 22%, transparent);
+		border: 1px solid var(--accent);
+	}
 	.content.dragging {
 		border: 2px dashed var(--accent);
 	}
@@ -646,6 +799,10 @@
 		border-radius: 9px;
 		overflow: hidden;
 		background: var(--panel);
+	}
+	/* L'icône ne sert que tant que l'aperçu manque : derrière une image transparente, elle resterait visible. */
+	.preview.ready :global(svg) {
+		display: none;
 	}
 	.preview img {
 		position: absolute;

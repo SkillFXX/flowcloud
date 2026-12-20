@@ -6,6 +6,7 @@
 	import { ArrowLeft, Download } from '@lucide/svelte';
 	import { api, contentUrl } from '#lib/api.js';
 	import FileIcon from '#lib/FileIcon.svelte';
+	import TextEditor from '#lib/TextEditor.svelte';
 
 	const q = page.url.searchParams;
 	const space = q.get('space');
@@ -16,14 +17,42 @@
 	const image = /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);
 	const video = /\.(mp4|webm|m4v|mov)$/i.test(name);
 	const audio = /\.(mp3|ogg|wav|m4a|flac)$/i.test(name);
-	const framed = /\.(pdf|txt)$/i.test(name);
+	const framed = /\.pdf$/i.test(name);
+	const MAX_TEXT = 2 * 1024 * 1024;
 
-	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : 'none');
+	// Les autres fichiers sont essayés comme du texte : un contenu binaire ou trop gros n'a pas d'aperçu.
+	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : 'probe');
+	let text = $state('');
+	let readOnly = $state(true);
+	let dirty = $state(false);
+
+	async function probe() {
+		try {
+			const res = await fetch(contentUrl(space, path), { headers: { 'X-FlowCloud': '1' } });
+			if (!res.ok) throw new Error(`erreur ${res.status}`);
+			if (Number(res.headers.get('Content-Length')) > MAX_TEXT) return (kind = 'big');
+			const bytes = new Uint8Array(await res.arrayBuffer());
+			if (bytes.length > MAX_TEXT) return (kind = 'big');
+			if (bytes.subarray(0, 8192).includes(0)) return (kind = 'none');
+			text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+			const details = await api('GET', `/spaces/${encodeURIComponent(space)}/details?path=${encodeURIComponent(path)}`);
+			readOnly = details.role === 'viewer';
+			kind = 'text';
+		} catch (e) {
+			// Un contenu qui n'est pas de l'UTF-8 valide lève une TypeError : ce n'est pas du texte.
+			kind = 'none';
+			if (!(e instanceof TypeError)) error = e.message;
+		}
+	}
 	let error = $state('');
 
 	// Retour à la vue d'où l'on vient ; à défaut (lien direct), à l'accueil.
 	let came = false;
-	const back = () => (came ? history.back() : goto('/'));
+	const back = () => {
+		if (dirty && !confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return;
+		if (came) history.back();
+		else goto('/');
+	};
 
 	const loadScript = (src) =>
 		new Promise((ok, ko) => {
@@ -40,6 +69,7 @@
 		document.title = name;
 		let editor;
 		let left = false;
+		if (kind === 'probe') probe();
 		if (office) {
 			(async () => {
 				const status = await api('GET', '/status');
@@ -81,12 +111,16 @@
 			<video src={contentUrl(space, path)} controls autoplay></video>
 		{:else if kind === 'audio'}
 			<audio src={contentUrl(space, path)} controls autoplay></audio>
+		{:else if kind === 'probe'}
+			<p class="muted">Chargement…</p>
+		{:else if kind === 'text'}
+			<TextEditor {space} {path} {name} {readOnly} {text} onchange={(d) => (dirty = d)} />
 		{:else if kind === 'frame'}
 			<iframe src={contentUrl(space, path)} title={name}></iframe>
 		{:else}
 			<div class="none">
 				<FileIcon {name} size={56} />
-				<p class="muted">Pas d’aperçu pour ce type de fichier.</p>
+				<p class="muted">{kind === 'big' ? 'Ce fichier est trop gros pour être affiché.' : 'Pas d’aperçu pour ce type de fichier.'}</p>
 				<a class="button primary" href={contentUrl(space, path, true)}>Télécharger</a>
 			</div>
 		{/if}

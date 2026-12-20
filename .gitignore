@@ -5,3 +5,5 @@ web/.svelte-kit/
 web/build/*
 !web/build/.gitkeep
 .env
+/data-demo/
+/dev/*.local

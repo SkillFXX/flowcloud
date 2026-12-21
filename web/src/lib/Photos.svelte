@@ -326,7 +326,6 @@
 	{#if selecting}
 		<div class="selection">
 			<strong>{t('selection.count', { count: selected.size })}</strong>
-			<span class="muted hint">{t('photos.shift_hint')}</span>
 			{#if selected.size}
 				{#if canWrite}<button onclick={() => (actions = 'album')}>{t('photos.add_to_album')}</button>{/if}
 				<button onclick={() => (actions = 'transfer')}>{t('photos.copy_or_move')}</button>

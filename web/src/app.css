@@ -61,7 +61,9 @@ button,
 	align-items: center;
 	justify-content: center;
 	gap: 0.45rem;
+	box-sizing: border-box;
 	min-height: 2.4rem;
+	line-height: 1.25;
 	background: transparent;
 	border: 1px solid var(--line);
 	border-radius: 10px;

@@ -48,7 +48,6 @@
 		<label>{t('info.date_time')} <input type="datetime-local" required bind:value={taken} /></label>
 		<label>{t('info.position')} <input type="text" placeholder="43.6045, 1.4440" bind:value={position} /></label>
 		<label>{t('viewer.description')} <textarea rows="3" maxlength="2000" bind:value={description}></textarea></label>
-		<p class="muted">{t('info.written')}</p>
 		{#if error}<p class="error">{error}</p>{/if}
 		<button class="primary" disabled={saving}>{saving ? t('editor.saving') : t('editor.save')}</button>
 	</form>

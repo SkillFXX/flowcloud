@@ -136,18 +136,15 @@
 					</label>
 				{/each}
 			</div>
-			<p class="muted">{t('settings.theme_auto_hint')}</p>
 		</fieldset>
 		<label class="field">{t('settings.language')}
 			<select value={i18n.locale} onchange={(e) => run(() => chooseLanguage(e.currentTarget.value), t('settings.language_saved'))}>
 				{#each languages as lang (lang.code)}<option value={lang.code}>{lang.name}</option>{/each}
 			</select>
-			<span class="muted">{t('settings.language_hint')}</span>
 		</label>
 		{#if features.webdav}
 			<label class="field">{t('settings.webdav')}
 				<input type="text" readonly value={`${location.origin}/dav/`} onfocus={(e) => e.currentTarget.select()} />
-				<span class="muted">{t('settings.webdav_hint')}</span>
 			</label>
 		{/if}
 	</div>
@@ -163,14 +160,12 @@
 		<form class="column" onsubmit={saveProfile}>
 			<label class="field">{t('common.email')}
 				<input type="email" maxlength="200" autocomplete="email" required={!!savedEmail} bind:value={profile.email} />
-				<span class="muted">{savedEmail ? t('settings.email_hint') : t('settings.email_add_hint')}</span>
 			</label>
 			{#if profile.email.trim() !== savedEmail}
 				<label class="field">{t('settings.current_password')}<input type="password" autocomplete="current-password" required bind:value={confirmation} /></label>
 			{/if}
 			<label class="field">{t('settings.display_name')}
 				<input type="text" maxlength="80" autocomplete="name" placeholder={user.username} bind:value={profile.name} />
-				<span class="muted">{t('settings.display_name_hint')}</span>
 			</label>
 			<button class="primary">{t('editor.save')}</button>
 			<dl>

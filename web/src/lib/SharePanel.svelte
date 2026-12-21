@@ -96,7 +96,6 @@
 		<ShareRow share={s} manage={s.manage} onchange={() => run(async () => {})} label={s.inherited ? t('share.via_folder_cap', { path: s.path }) : ''} />
 	{/each}
 	<button onclick={() => create({})}><Link size={17} />{t('share.create_link')}</button>
-	<p class="muted small">{t('share.link_hint')}</p>
 </div>
 
 <style>

@@ -79,23 +79,22 @@
 {#if settings}
 	<form onsubmit={save}>
 		<h3>{t('module.title')}</h3>
-		<p class="muted">{t('module.hint')}</p>
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.photos} /> {t('module.photos')}</label>
-			<span class="muted">{t('module.photos_needs')} · {stateOf('photos')}</span>
+			{#if modules.photos && modules.photos !== 'ok'}<span class="muted">{stateOf('photos')}</span>{/if}
 		</div>
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.office} /> {t('module.office')}</label>
-			<span class="muted">{t('module.office_needs')} · {stateOf('office')}</span>
+			{#if modules.office && modules.office !== 'ok'}<span class="muted">{stateOf('office')}</span>{/if}
 		</div>
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.content} /> {t('module.content')}</label>
-			<span class="muted">{t('module.content_needs')} · {stateOf('content')}</span>
+			{#if modules.content && modules.content !== 'ok'}<span class="muted">{stateOf('content')}</span>{/if}
 		</div>
 
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.webdav} /> {t('module.webdav')}</label>
-			<span class="muted">{t('module.webdav_needs')} · {stateOf('webdav')}</span>
+			{#if modules.webdav && modules.webdav !== 'ok'}<span class="muted">{stateOf('webdav')}</span>{/if}
 		</div>
 
 		{#if photosOn}
@@ -135,7 +134,6 @@
 		<h3>{t('processing.updates')}</h3>
 		<label><input type="checkbox" bind:checked={settings.updateCheck} /> {t('processing.update_check')}</label>
 
-		<p class="muted">{t('processing.disabled_hint')}</p>
 		<button class="primary">{t('editor.save')}</button>
 	</form>
 {/if}

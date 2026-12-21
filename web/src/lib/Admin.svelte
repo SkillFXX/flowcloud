@@ -97,7 +97,6 @@
 		{/each}
 	</ul>
 {:else if tab === 'groups'}
-	<p class="muted">{t('admin.groups_help')}</p>
 	<div class="chips">
 		{#each groups as g (g.id)}
 			<button class={{ active: group?.id === g.id }} onclick={() => (groupId = g.id)}><Users size={17} />{g.name}</button>
@@ -142,7 +141,6 @@
 		<p class="muted">{t('admin.no_groups')}</p>
 	{/if}
 {:else}
-	<p class="muted">{t('admin.rescan_help')}</p>
 	<button onclick={() => run(() => api('POST', '/rescan'), t('admin.rescan_started'))}><RefreshCw size={17} />{t('admin.rescan')}</button>
 	<Processing />
 {/if}

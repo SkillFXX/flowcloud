@@ -62,8 +62,8 @@ fichiers sont envoyés par morceaux de 8 Mo.
 
 ## Modules
 
-Trois modules sont facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
-(OnlyOffice) et la recherche dans le contenu avec OCR (Tika). L'administrateur les active ou les désactive dans
+Quatre modules sont facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
+(OnlyOffice), la recherche dans le contenu avec OCR (Tika) et l'accès WebDAV. L'administrateur les active ou les désactive dans
 **Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
 renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
 Désactiver un module ne supprime rien.
@@ -75,6 +75,22 @@ Désactiver un module ne supprime rien.
 | Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
 
 Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
+
+## WebDAV
+
+Désactivé par défaut. Une fois activé (Administration → Maintenance → Modules), chacun monte ses fichiers
+sur son ordinateur ou son téléphone à l'adresse `https://votre-domaine/dav/` (ou `http://adresse-du-serveur:8090/dav/`) :
+
+- identifiant : l'adresse e-mail du compte ; mot de passe : celui du compte ;
+- la racine est « Mes fichiers », avec en plus un dossier **Partagés avec moi** (les dossiers et fichiers que
+  d'autres ont partagés, en lecture ou en modification selon le partage). Son nom est le même dans toutes les langues ;
+- supprimer envoie à la corbeille, le quota s'applique, et l'historique et les partages suivent comme sur le site.
+  Les photos et les galeries n'y sont pas ;
+- Windows (« Connecter un lecteur réseau ») n'accepte le mot de passe en clair que sur HTTPS, sauf réglage du
+  registre ; macOS (Finder → Se connecter au serveur), Nextcloud, rclone, Cyberduck et les clients mobiles conviennent.
+
+Derrière un reverse proxy, laisser passer les méthodes `PROPFIND`, `MKCOL`, `MOVE`, `COPY`, `LOCK`… et ne pas
+limiter la taille des envois (nginx : `client_max_body_size 0;` et `proxy_request_buffering off;`).
 
 ## OnlyOffice (édition des documents)
 

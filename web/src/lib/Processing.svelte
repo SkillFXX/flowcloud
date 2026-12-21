@@ -42,7 +42,7 @@
 			// Ensuite, seuls la file et l'état des services sont rafraîchis : le formulaire en cours de saisie ne bouge pas.
 			if (first) {
 				settings = rest;
-				initial = { photos: rest.photos, office: rest.office, content: rest.content };
+				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav };
 			}
 			first = false;
 		};
@@ -58,7 +58,7 @@
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['photos', 'office', 'content'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['photos', 'office', 'content', 'webdav'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -91,6 +91,11 @@
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.content} /> {t('module.content')}</label>
 			<span class="muted">{t('module.content_needs')} · {stateOf('content')}</span>
+		</div>
+
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.webdav} /> {t('module.webdav')}</label>
+			<span class="muted">{t('module.webdav_needs')} · {stateOf('webdav')}</span>
 		</div>
 
 		{#if photosOn}

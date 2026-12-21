@@ -1,6 +1,6 @@
 <script>
 	import { User, SlidersHorizontal, Lock, ShieldCheck, Pencil, Trash2 } from '@lucide/svelte';
-	import { api, formatDate, formatSize } from './api.js';
+	import { api, features, formatDate, formatSize } from './api.js';
 	import { loadPeople } from './people.svelte.js';
 	import { theme, chooseTheme } from './theme.svelte.js';
 	import { t, i18n, languages, setLocale } from './i18n.svelte.js';
@@ -144,6 +144,12 @@
 			</select>
 			<span class="muted">{t('settings.language_hint')}</span>
 		</label>
+		{#if features.webdav}
+			<label class="field">{t('settings.webdav')}
+				<input type="text" readonly value={`${location.origin}/dav/`} onfocus={(e) => e.currentTarget.select()} />
+				<span class="muted">{t('settings.webdav_hint')}</span>
+			</label>
+		{/if}
 	</div>
 {:else if current === 'security'}
 	<form class="column" onsubmit={savePassword}>

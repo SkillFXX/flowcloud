@@ -243,3 +243,4 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS update_check boolean NOT NULL DEFA
 -- Modules que l'administrateur active ou non (le contenu des documents : « content »).
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS photos boolean NOT NULL DEFAULT true;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS office boolean NOT NULL DEFAULT true;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS webdav boolean NOT NULL DEFAULT false;

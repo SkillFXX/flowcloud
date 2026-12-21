@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io"
 	"mime"
 	"net/http"
@@ -140,33 +141,42 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	if err := s.moveItem(r.Context(), u, from, to); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// moveItem déplace un élément dans son espace et met à jour tout ce qui le désigne par son chemin.
+// L'appelant tient s.tree.
+func (s *Server) moveItem(ctx context.Context, u user, from, to location) error {
 	if err := s.Store.Move(from.Full, to.Full); err != nil {
 		return err
 	}
 	// Les sessions d'édition aussi, pour enregistrer au bon endroit.
-	if _, err := s.DB.Exec(r.Context(), `UPDATE docs SET path = $3 || substr(path, length($2) + 1)
+	if _, err := s.DB.Exec(ctx, `UPDATE docs SET path = $3 || substr(path, length($2) + 1)
 		WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
 	// Les partages suivent l'élément déplacé.
-	if _, err := s.DB.Exec(r.Context(), `UPDATE shares SET path = $3 || substr(path, length($2) + 1)
+	if _, err := s.DB.Exec(ctx, `UPDATE shares SET path = $3 || substr(path, length($2) + 1)
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
-	if _, err := s.DB.Exec(r.Context(), `UPDATE activity SET path = $3 || substr(path, length($2) + 1)
+	if _, err := s.DB.Exec(ctx, `UPDATE activity SET path = $3 || substr(path, length($2) + 1)
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
 	// Les épingles aussi.
-	if _, err := s.DB.Exec(r.Context(), `UPDATE pins SET path = $3 || substr(path, length($2) + 1)
+	if _, err := s.DB.Exec(ctx, `UPDATE pins SET path = $3 || substr(path, length($2) + 1)
 		WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`, from.Space, from.Path, to.Path); err != nil {
 		return err
 	}
-	s.record(r.Context(), from.Space, to.Path, u.ID, "moved", from.Path)
-	w.WriteHeader(http.StatusNoContent)
+	s.record(ctx, from.Space, to.Path, u.ID, "moved", from.Path)
 	return nil
 }
 
@@ -182,38 +192,44 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	if err := s.trashLocation(r.Context(), u, l); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// trashLocation met un élément à la corbeille. L'appelant tient s.tree.
+func (s *Server) trashLocation(ctx context.Context, u user, l location) error {
 	info, err := os.Lstat(l.Full)
 	if err != nil {
 		return storage.ErrNotFound
 	}
 	var id int64
-	err = s.DB.QueryRow(r.Context(), `INSERT INTO trash (space_id, original_path, is_dir, size)
+	err = s.DB.QueryRow(ctx, `INSERT INTO trash (space_id, original_path, is_dir, size)
 		VALUES ($1, $2, $3, $4) RETURNING id`, l.Space, l.Path, info.IsDir(), storage.Size(l.Full)).Scan(&id)
 	if err != nil {
 		return err
 	}
 	if err := s.Store.Trash(l.Full, id); err != nil {
-		s.DB.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id)
+		s.DB.Exec(ctx, `DELETE FROM trash WHERE id = $1`, id)
 		return err
 	}
-	if _, err := s.DB.Exec(r.Context(), `DELETE FROM media WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`,
+	if _, err := s.DB.Exec(ctx, `DELETE FROM media WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		l.Space, l.Path); err != nil {
 		return err
 	}
 	// Les partages sont suspendus tant que l'élément est à la corbeille.
-	if _, err := s.DB.Exec(r.Context(), `UPDATE shares SET trash_id = $3
+	if _, err := s.DB.Exec(ctx, `UPDATE shares SET trash_id = $3
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
 		l.Space, l.Path, id); err != nil {
 		return err
 	}
-	s.record(r.Context(), l.Space, l.Path, u.ID, "trashed", "")
-	if _, err := s.DB.Exec(r.Context(), `UPDATE activity SET trash_id = $3
+	s.record(ctx, l.Space, l.Path, u.ID, "trashed", "")
+	_, err = s.DB.Exec(ctx, `UPDATE activity SET trash_id = $3
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		l.Space, l.Path, id); err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
-	return nil
+		l.Space, l.Path, id)
+	return err
 }
 
 type trashItem struct {

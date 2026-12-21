@@ -94,7 +94,7 @@ export async function upload(space, directory, file, onProgress) {
 }
 
 // Renseigné au chargement : OnlyOffice est-il configuré sur ce serveur ?
-export const features = { office: false, photos: true, content: true };
+export const features = { office: false, photos: true, content: true, webdav: false };
 
 export const thumbUrl = (space, path, version = '') =>
 	`/api/spaces/${space}/thumb?path=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;

@@ -24,6 +24,7 @@ type moduleCache struct {
 	photos  bool
 	office  bool
 	content bool
+	webdav  bool
 	probes  map[string]probe
 }
 
@@ -38,7 +39,7 @@ func (s *Server) choices(ctx context.Context) (photos, office, content bool, err
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
-		err = s.DB.QueryRow(ctx, `SELECT photos, office, content FROM settings`).Scan(&c.photos, &c.office, &c.content)
+		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav FROM settings`).Scan(&c.photos, &c.office, &c.content, &c.webdav)
 		if err != nil {
 			return true, true, true, err
 		}
@@ -51,6 +52,16 @@ func (s *Server) forgetChoices() {
 	s.modules.mu.Lock()
 	s.modules.at = time.Time{}
 	s.modules.mu.Unlock()
+}
+
+// webdavOn : l'accès WebDAV est activé (désactivé par défaut).
+func (s *Server) webdavOn(ctx context.Context) bool {
+	if _, _, _, err := s.choices(ctx); err != nil {
+		return false
+	}
+	s.modules.mu.Lock()
+	defer s.modules.mu.Unlock()
+	return s.modules.webdav
 }
 
 // photosOn : la photothèque est activée (les outils sont vérifiés à part, dans l'administration).
@@ -118,5 +129,5 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx)}
+	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK}
 }

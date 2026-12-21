@@ -62,9 +62,21 @@ identifiants de code en anglais.
   « indisponible » (affiché ainsi dans l'administration, caché ailleurs). Désactiver ne supprime rien.
 - FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. OnlyOffice et Tika sont aussi des
   profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
-- `/api/status` donne `office`, `photos`, `content` (activé ET disponible) ; l'interface les lit dans `features`
+- Quatrième module : WebDAV (`settings.webdav`, désactivé par défaut), sans service à installer.
+- `/api/status` donne `office`, `photos`, `content`, `webdav` (activé ET disponible) ; l'interface les lit dans `features`
   (`api.js`). Toute fonction dépendant d'un service doit s'y brancher (`internal/api/modules.go`).
   `update.sh` garde Tika aux installations existantes.
+
+## WebDAV
+- `/dav/` (`internal/api/dav.go`, `golang.org/x/net/webdav`), hors du filtre `protect` : authentification Basic à chaque
+  requête (e-mail + mot de passe du compte, choix de l'utilisateur ; verrou de tentatives partagé avec la connexion,
+  vérifications gardées 5 min), jamais le cookie. Réponses `Content-Security-Policy: sandbox` pour qu'un fichier ouvert
+  dans un navigateur ne s'exécute pas.
+- Racine = « Mes fichiers » + dossier virtuel fixe « Partagés avec moi » (non traduit : les clients synchronisent des
+  chemins). Pas de photos ni de galeries. Un dossier par espace (comme OpenCloud) n'est pas prévu.
+- Il passe par `moveItem`, `trashLocation` et `checkQuota` (les mêmes que l'interface) : toute nouvelle opération sur
+  les fichiers doit rester partagée, sinon le WebDAV la contourne. Les envois vont d'abord dans `.flowcloud/uploads`
+  et ne sont rangés qu'une fois complets.
 
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).

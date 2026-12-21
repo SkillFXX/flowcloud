@@ -70,6 +70,7 @@
 			features.office = status.office;
 			features.photos = status.photos !== false;
 			features.content = status.content !== false;
+			features.webdav = !!status.webdav;
 			if (status.user) {
 				applyTheme(status.user.theme);
 				setLocale(status.user.language);

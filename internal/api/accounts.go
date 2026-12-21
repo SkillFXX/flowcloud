@@ -107,7 +107,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	out := map[string]any{"configured": configured, "user": nil,
 		"office":  officeOn && s.officeState() == stateOK,
 		"photos":  photos && s.photosState() == stateOK,
-		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured}
+		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured,
+		"webdav":  s.webdavOn(r.Context())}
 	if u, err := s.currentUser(r); err == nil {
 		var theme, language string
 		if err := s.DB.QueryRow(r.Context(), `SELECT theme, language FROM users WHERE id = $1`, u.ID).Scan(&theme, &language); err != nil {

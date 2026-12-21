@@ -32,6 +32,7 @@ type Server struct {
 	ContentState func(context.Context) string
 
 	modules moduleCache
+	dav     davCreds
 	// Changed est appelé après toute requête qui a pu modifier le disque.
 	Changed func()
 	// Process relit sans attendre une photo qui vient d'être modifiée.
@@ -193,7 +194,7 @@ func (s *Server) Handler() http.Handler {
 		reply(w, fail(http.StatusNotFound, "introuvable"))
 	})
 	mux.Handle("/", s.spa())
-	return protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	secured := protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			mux.ServeHTTP(w, r)
 			return
@@ -206,6 +207,14 @@ func (s *Server) Handler() http.Handler {
 			s.changed()
 		}
 	}))
+	// WebDAV a sa propre authentification (Basic) et n'envoie pas l'en-tête des pages du site.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == davPrefix || strings.HasPrefix(r.URL.Path, davPrefix+"/") {
+			s.davServe(w, r)
+			return
+		}
+		secured.ServeHTTP(w, r)
+	})
 }
 
 type statusWriter struct {

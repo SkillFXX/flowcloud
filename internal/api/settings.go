@@ -14,6 +14,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		index.Settings
 		Photos  bool              `json:"photos"` // modules activés par l'administrateur
 		Office  bool              `json:"office"`
+		WebDAV  bool              `json:"webdav"`
 		Modules map[string]string `json:"modules"` // état du service de chaque module
 		Cores   int               `json:"cores"`
 		Queue   struct {
@@ -30,6 +31,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if out.Photos, out.Office, _, err = s.choices(r.Context()); err != nil {
 		return err
 	}
+	out.WebDAV = s.webdavOn(r.Context())
 	out.Modules = s.moduleStates(r.Context())
 	out.Cores = runtime.NumCPU()
 	q := &out.Queue
@@ -49,6 +51,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		index.Settings
 		Photos *bool `json:"photos"` // absent : inchangé
 		Office *bool `json:"office"`
+		WebDAV *bool `json:"webdav"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -62,8 +65,8 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		}
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4,
-		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office)`,
-		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office); err != nil {
+		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office), webdav = COALESCE($11, webdav)`,
+		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV); err != nil {
 		return err
 	}
 	s.forgetChoices()

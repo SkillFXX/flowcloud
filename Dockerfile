@@ -13,6 +13,7 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/*.go web/
+COPY web/src/locales web/src/locales
 COPY --from=web /src/web/build web/build
 # Le commit installé, pour signaler les mises à jour (vide si le code ne vient pas de git).
 RUN --mount=type=bind,target=/context \

@@ -391,5 +391,6 @@
 	"viewer.position": "位置",
 	"viewer.previous": "上一张",
 	"viewer.processing": "正在处理…",
-	"viewer.to": "至…"
+	"viewer.to": "至…",
+	"webdav.shared_folder": "与我共享"
 }

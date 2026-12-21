@@ -391,5 +391,6 @@
 	"viewer.position": "Position",
 	"viewer.previous": "Vorherige",
 	"viewer.processing": "Wird verarbeitet…",
-	"viewer.to": "Nach…"
+	"viewer.to": "Nach…",
+	"webdav.shared_folder": "Mit mir geteilt"
 }

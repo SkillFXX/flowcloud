@@ -72,8 +72,8 @@ identifiants de code en anglais.
   requête (e-mail + mot de passe du compte, choix de l'utilisateur ; verrou de tentatives partagé avec la connexion,
   vérifications gardées 5 min), jamais le cookie. Réponses `Content-Security-Policy: sandbox` pour qu'un fichier ouvert
   dans un navigateur ne s'exécute pas.
-- Racine = « Mes fichiers » + dossier virtuel fixe « Partagés avec moi » (non traduit : les clients synchronisent des
-  chemins). Pas de photos ni de galeries. Un dossier par espace (comme OpenCloud) n'est pas prévu.
+- Racine = « Mes fichiers » + dossier virtuel « Partagés avec moi », nommé dans la langue du compte (clé `webdav.shared_folder`, lue
+  dans les traductions embarquées ; changer de langue le renomme chez les clients). Pas de photos ni de galeries. Un dossier par espace (comme OpenCloud) n'est pas prévu.
 - Il passe par `moveItem`, `trashLocation` et `checkQuota` (les mêmes que l'interface) : toute nouvelle opération sur
   les fichiers doit rester partagée, sinon le WebDAV la contourne. Les envois vont d'abord dans `.flowcloud/uploads`
   et ne sont rangés qu'une fois complets.

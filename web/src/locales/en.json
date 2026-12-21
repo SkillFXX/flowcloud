@@ -409,5 +409,6 @@
 	"viewer.position": "Location",
 	"viewer.previous": "Previous",
 	"viewer.processing": "Processing…",
-	"viewer.to": "To…"
+	"viewer.to": "To…",
+	"webdav.shared_folder": "Shared with me"
 }

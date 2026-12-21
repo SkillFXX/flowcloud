@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,8 +31,8 @@ import (
 
 const (
 	davPrefix = "/dav"
-	// davShared est le dossier virtuel des partages reçus. Son nom est fixe : le traduire ferait
-	// bouger les dossiers des clients qui synchronisent.
+	// davShared est le nom par défaut du dossier virtuel des partages reçus ; il suit la langue du
+	// compte (clé webdav.shared_folder des traductions).
 	davShared  = "Partagés avec moi"
 	davAuthTTL = 5 * time.Minute
 )
@@ -157,6 +158,7 @@ type davFS struct {
 	ownID   int64
 	ownRoot string
 	list    []davShare
+	shared  string // nom du dossier des partages, dans la langue de la personne
 }
 
 type davShare struct {
@@ -175,6 +177,11 @@ func (f *davFS) load() error {
 	if err != nil {
 		return err
 	}
+	var language string
+	if err := f.s.DB.QueryRow(f.ctx(), `SELECT language FROM users WHERE id = $1`, f.u.ID).Scan(&language); err != nil {
+		return err
+	}
+	f.shared = f.s.sharedFolderName(language)
 	req := f.request(fmt.Sprint(f.ownID))
 	l, err := f.s.resolve(req, f.u, "", false)
 	if err != nil {
@@ -246,8 +253,8 @@ func (f *davFS) locate(name string, write bool) (davNode, error) {
 	if len(parts) == 0 {
 		return davNode{kind: davRoot}, nil
 	}
-	if parts[0] == davShared {
-		if _, err := os.Lstat(filepath.Join(f.ownRoot, davShared)); err != nil { // un vrai dossier du même nom l'emporte
+	if parts[0] == f.shared {
+		if _, err := os.Lstat(filepath.Join(f.ownRoot, f.shared)); err != nil { // un vrai dossier du même nom l'emporte
 			if len(parts) == 1 {
 				return davNode{kind: davSharedDir}, nil
 			}
@@ -286,10 +293,10 @@ func davError(err error) error {
 
 // sharedDir : ce chemin est-il dans le dossier virtuel des partages (et non dans un vrai dossier du même nom) ?
 func (f *davFS) sharedDir(parts []string) bool {
-	if len(parts) == 0 || parts[0] != davShared {
+	if len(parts) == 0 || parts[0] != f.shared {
 		return false
 	}
-	_, err := os.Lstat(filepath.Join(f.ownRoot, davShared))
+	_, err := os.Lstat(filepath.Join(f.ownRoot, f.shared))
 	return err != nil
 }
 
@@ -378,7 +385,7 @@ func (f *davFS) Stat(ctx context.Context, name string) (fs.FileInfo, error) {
 	case davRoot:
 		return virtualDir{"/"}, nil
 	case davSharedDir:
-		return virtualDir{davShared}, nil
+		return virtualDir{f.shared}, nil
 	}
 	return f.lstat(n)
 }
@@ -396,8 +403,8 @@ func (f *davFS) entries(n davNode) ([]fs.FileInfo, error) {
 		return out, nil
 	case davRoot:
 		n = davNode{loc: location{Full: f.ownRoot}}
-		if _, err := os.Lstat(filepath.Join(f.ownRoot, davShared)); err != nil && len(f.list) > 0 {
-			out = append(out, virtualDir{davShared})
+		if _, err := os.Lstat(filepath.Join(f.ownRoot, f.shared)); err != nil && len(f.list) > 0 {
+			out = append(out, virtualDir{f.shared})
 		}
 	}
 	items, err := os.ReadDir(n.loc.Full)
@@ -636,4 +643,24 @@ func (d *davDir) Readdir(count int) ([]fs.FileInfo, error) {
 	out := d.list[:count]
 	d.list = d.list[count:]
 	return out, nil
+}
+
+// sharedFolderName lit le nom du dossier des partages dans la langue du compte, à défaut en français.
+func (s *Server) sharedFolderName(language string) string {
+	for _, code := range []string{language, "fr"} {
+		if s.Locales == nil || !languageCode.MatchString(code) {
+			continue
+		}
+		raw, err := fs.ReadFile(s.Locales, code+".json")
+		if err != nil {
+			continue
+		}
+		var texts map[string]string
+		if json.Unmarshal(raw, &texts) == nil {
+			if name := strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-").Replace(texts["webdav.shared_folder"])); name != "" {
+				return name
+			}
+		}
+	}
+	return davShared
 }

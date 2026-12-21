@@ -83,7 +83,7 @@ sur son ordinateur ou son téléphone à l'adresse `https://votre-domaine/dav/` 
 
 - identifiant : l'adresse e-mail du compte ; mot de passe : celui du compte ;
 - la racine est « Mes fichiers », avec en plus un dossier **Partagés avec moi** (les dossiers et fichiers que
-  d'autres ont partagés, en lecture ou en modification selon le partage). Son nom est le même dans toutes les langues ;
+  d'autres ont partagés, en lecture ou en modification selon le partage). Son nom suit la langue du compte (« Shared with me » en anglais, `webdav.shared_folder` dans les traductions) ;
 - supprimer envoie à la corbeille, le quota s'applique, et l'historique et les partages suivent comme sur le site.
   Les photos et les galeries n'y sont pas ;
 - Windows (« Connecter un lecteur réseau ») n'accepte le mot de passe en clair que sur HTTPS, sauf réglage du

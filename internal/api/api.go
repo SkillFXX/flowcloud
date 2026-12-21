@@ -23,11 +23,13 @@ import (
 )
 
 type Server struct {
-	DB     *pgxpool.Pool
-	Store  *storage.Store
-	Web    fs.FS
-	Secure bool // cookie toujours réservé au HTTPS
-	Office office.Config
+	DB    *pgxpool.Pool
+	Store *storage.Store
+	Web   fs.FS
+	// Locales : web/src/locales ; absent, les noms venant des traductions restent en français.
+	Locales fs.FS
+	Secure  bool // cookie toujours réservé au HTTPS
+	Office  office.Config
 	// ContentState : état du service d'analyse des documents (voir modules.go) ; absent = disponible.
 	ContentState func(context.Context) string
 

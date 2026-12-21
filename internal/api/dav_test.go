@@ -9,10 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestWebDAV(t *testing.T) {
-	newClient, data := setupTest(t)
+	newClient, data := setupTest(t, func(s *Server) {
+		s.Locales = fstest.MapFS{"fr.json": {Data: []byte(`{"webdav.shared_folder": "Partagés avec moi"}`)},
+			"en.json": {Data: []byte(`{"webdav.shared_folder": "Shared with me"}`)}}
+	})
 	alice, bob := newClient(), newClient()
 	const pw = "test-password-123"
 	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": pw})
@@ -124,6 +128,13 @@ func TestWebDAV(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, "files", "bob", "x.txt")); err == nil {
 		t.Error("écriture refusée mais fichier créé")
 	}
+	// Le dossier des partages suit la langue du compte.
+	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "auto", "language": "en"})
+	if out := want(207, b, "PROPFIND", "/dav/", "", "Depth", "1"); !strings.Contains(out, "Shared%20with%20me") {
+		t.Errorf("dossier des partages en anglais : %s", out)
+	}
+	want(200, b, "GET", "/dav/Shared%20with%20me/Dossier/a.txt", "")
+	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "auto", "language": "fr"})
 	// Modification autorisée : le fichier est remplacé et le partage suit.
 	var id int64
 	list := alice.want(200, "GET", "/api/spaces/1/shares?path=Dossier", nil)

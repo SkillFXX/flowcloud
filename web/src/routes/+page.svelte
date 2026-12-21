@@ -68,10 +68,12 @@
 		try {
 			status = await api('GET', '/status');
 			features.office = status.office;
+			features.photos = status.photos !== false;
+			features.content = status.content !== false;
 			if (status.user) {
-					applyTheme(status.user.theme);
-					setLocale(status.user.language);
-				}
+				applyTheme(status.user.theme);
+				setLocale(status.user.language);
+			}
 			if (status.user) {
 				spaces = await api('GET', '/spaces');
 				disk = await api('GET', '/storage');
@@ -179,6 +181,7 @@
 						<button class="icon reveal" aria-label={t('nav.unpin_named', { name: p.name })} title={t('files.unpin')} onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
 					</div>
 				{/each}
+				{#if status.photos !== false}
 				<div class="group">{t('nav.galleries')}</div>
 				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
 					{@render link(view === 'files' && space.id === s.id, Image, spaceName(s.name), () => navigate({ space: s.id }))}
@@ -192,6 +195,7 @@
 					</div>
 				{/each}
 				{@render link(false, Plus, t('gallery.new'), () => (creating = { name: '', error: '' }))}
+				{/if}
 				<div class="group">{t('nav.shares')}</div>
 				{@render link(view === 'shared', UsersRound, t('shared.title'), () => navigate({ view: 'shared' }))}
 				{@render link(view === 'shares', Share2, t('nav.my_shares'), () => navigate({ view: 'shares' }))}

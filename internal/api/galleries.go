@@ -58,6 +58,9 @@ func ownGallery(r *http.Request, tx pgx.Tx, u user) (id int64, dir string, err e
 }
 
 func (s *Server) createGallery(w http.ResponseWriter, r *http.Request, u user) error {
+	if !s.photosOn(r.Context()) {
+		return storage.ErrNotFound
+	}
 	var in struct{ Name string }
 	if err := readJSON(w, r, &in); err != nil {
 		return err

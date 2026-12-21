@@ -49,6 +49,11 @@ type Indexer struct {
 	Store *storage.Store
 	Tika  string // vide = pas d'extraction de contenu
 
+	// État du service, relevé au plus toutes les 20 secondes.
+	stateMu sync.Mutex
+	stateAt time.Time
+	stateOK bool
+
 	kick    chan struct{}
 	failing sync.Mutex
 	// fails compte les échecs d'un fichier alors que Tika répond : il en est la cause.
@@ -334,6 +339,22 @@ func (x *Indexer) countFailure(key fileKey) int {
 		delete(x.fails, key)
 	}
 	return n
+}
+
+// State : « unconfigured » sans Tika, « down » s'il ne répond pas, sinon « ok » (vérifié toutes les 20 s).
+func (x *Indexer) State(ctx context.Context) string {
+	if x.Tika == "" {
+		return "unconfigured"
+	}
+	x.stateMu.Lock()
+	defer x.stateMu.Unlock()
+	if time.Since(x.stateAt) > 20*time.Second {
+		x.stateOK, x.stateAt = x.alive(ctx), time.Now()
+	}
+	if !x.stateOK {
+		return "down"
+	}
+	return "ok"
 }
 
 func (x *Indexer) alive(ctx context.Context) bool {

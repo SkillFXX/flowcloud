@@ -4,7 +4,7 @@
 		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
-	import { api, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
+	import { api, features, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
 	import { sendFiles, runTask } from './transfers.svelte.js';
 	import { busy, primary } from './keys.js';
 	import { shell, clipboard, findPin, loadPins, togglePin } from './shell.svelte.js';
@@ -87,11 +87,14 @@
 				{ label: t('files.upload_folder'), icon: FolderUp, run: () => dirPicker.click() }
 			],
 			[{ label: t('files.new_folder'), icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) }],
-			[
-				{ label: t('files.new_text'), icon: FileText, run: () => newDocument('docx') },
-				{ label: t('files.new_sheet'), icon: FileSpreadsheet, run: () => newDocument('xlsx') },
-				{ label: t('files.new_slides'), icon: Presentation, run: () => newDocument('pptx') }
-			]
+			// Sans OnlyOffice, on ne peut pas créer ni modifier de documents bureautiques.
+			features.office
+				? [
+						{ label: t('files.new_text'), icon: FileText, run: () => newDocument('docx') },
+						{ label: t('files.new_sheet'), icon: FileSpreadsheet, run: () => newDocument('xlsx') },
+						{ label: t('files.new_slides'), icon: Presentation, run: () => newDocument('pptx') }
+					]
+				: []
 		);
 	const newDocument = (ext) => (dialog = { type: 'document', name: '', ext });
 

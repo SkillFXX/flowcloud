@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/auth"
+	"flowcloud/internal/storage"
 )
 
 const (
@@ -98,7 +99,15 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&configured); err != nil {
 		return err
 	}
-	out := map[string]any{"configured": configured, "user": nil, "office": s.Office.Enabled()}
+	photos, officeOn, contentOn, err := s.choices(r.Context())
+	if err != nil {
+		return err
+	}
+	// Un module n'apparaît que s'il est activé et que son service répond.
+	out := map[string]any{"configured": configured, "user": nil,
+		"office":  officeOn && s.officeState() == stateOK,
+		"photos":  photos && s.photosState() == stateOK,
+		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured}
 	if u, err := s.currentUser(r); err == nil {
 		var theme, language string
 		if err := s.DB.QueryRow(r.Context(), `SELECT theme, language FROM users WHERE id = $1`, u.ID).Scan(&theme, &language); err != nil {
@@ -158,6 +167,9 @@ func (s *Server) addUser(ctx context.Context, tx pgx.Tx, c credentials) (int64, 
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO members VALUES ($1, $2, 'manager')`, spaceID, id); err != nil {
 		return 0, err
+	}
+	if !s.photosOn(ctx) {
+		return id, os.MkdirAll(s.Store.SpaceRoot("files", handle), 0o750)
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO spaces (kind, name, dir, owner_id) VALUES ('photos', 'Mes photos', $1, $2) RETURNING id`,
 		handle, id).Scan(&spaceID)
@@ -318,6 +330,9 @@ func (s *Server) spaceFor(r *http.Request, u user, write bool) (space, error) {
 	if err != nil {
 		return sp, err
 	}
+	if sp.Kind == "photos" && !s.photosOn(r.Context()) {
+		return sp, storage.ErrNotFound
+	}
 	if write && sp.Role == "viewer" {
 		return sp, errForbidden
 	}
@@ -328,7 +343,8 @@ func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) erro
 	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL AND NOT s.gallery, s.gallery,
 		CASE WHEN s.gallery THEN o.username ELSE '' END, m.role
 		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $1
-		LEFT JOIN users o ON o.id = s.owner_id ORDER BY s.gallery, lower(s.name)`, u.ID)
+		LEFT JOIN users o ON o.id = s.owner_id WHERE NOT ($2 AND s.kind = 'photos')
+		ORDER BY s.gallery, lower(s.name)`, u.ID, !s.photosOn(r.Context()))
 	if err != nil {
 		return err
 	}

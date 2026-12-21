@@ -56,6 +56,16 @@ identifiants de code en anglais.
 - Stockage affiché : ce que la personne occupe, sur ce qu'elle occupe plus l'espace libre du disque
   (ou son quota).
 
+## Modules facultatifs
+- Photothèque, édition (OnlyOffice) et contenu/OCR (Tika) s'activent à chaud dans Administration → Maintenance
+  → Modules (`settings.photos/office/content`). Un module activé dont le service manque ou ne répond pas est
+  « indisponible » (affiché ainsi dans l'administration, caché ailleurs). Désactiver ne supprime rien.
+- FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. OnlyOffice et Tika sont aussi des
+  profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
+- `/api/status` donne `office`, `photos`, `content` (activé ET disponible) ; l'interface les lit dans `features`
+  (`api.js`). Toute fonction dépendant d'un service doit s'y brancher (`internal/api/modules.go`).
+  `update.sh` garde Tika aux installations existantes.
+
 ## OnlyOffice et exposition
 - Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
 - En production, `compose.yaml` installe un OnlyOffice propre à FlowCloud ; en interne : `ONLYOFFICE_INTERNAL_URL`.

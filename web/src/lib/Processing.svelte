@@ -6,6 +6,13 @@
 	import { api } from './api.js';
 
 	let settings = $state(null);
+	let modules = $state({}); // état du service de chaque module, relevé à chaque rafraîchissement
+	let initial = null;
+	const photosOn = $derived(settings?.photos !== false);
+	const contentOn = $derived(!!settings?.content && modules.content !== 'unconfigured');
+	// Libellé de l'état : un module activé dont le service manque ou ne répond pas est indisponible.
+	const states = { ok: t('module.ok'), unconfigured: t('module.unconfigured'), down: t('module.down') };
+	const stateOf = (key) => states[modules[key]] ?? '';
 	let queue = $state(null);
 	let message = $state({ text: '', error: false });
 
@@ -29,10 +36,14 @@
 	onMount(() => {
 		let first = true;
 		const load = async () => {
-			const { queue: q, ...rest } = await api('GET', '/settings');
+			const { queue: q, modules: m, ...rest } = await api('GET', '/settings');
 			queue = q;
-			// Ensuite, seule la file est rafraîchie : le formulaire en cours de saisie ne bouge pas.
-			if (first) settings = rest;
+			modules = m;
+			// Ensuite, seuls la file et l'état des services sont rafraîchis : le formulaire en cours de saisie ne bouge pas.
+			if (first) {
+				settings = rest;
+				initial = { photos: rest.photos, office: rest.office, content: rest.content };
+			}
 			first = false;
 		};
 		load().catch(fail);
@@ -46,6 +57,8 @@
 		try {
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
+			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
+			if (['photos', 'office', 'content'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -55,14 +68,32 @@
 {#if queue}
 	<h3>{t('processing.queue')}</h3>
 	<dl>
-		<div><dt>{t('processing.photos')}</dt><dd>{queue.photos}</dd></div>
-		<div><dt>{t('processing.videos')}</dt><dd>{queue.videos}</dd></div>
-		<div><dt>{t('processing.documents')}</dt><dd>{queue.documents}</dd></div>
+		{#if photosOn}
+			<div><dt>{t('processing.photos')}</dt><dd>{queue.photos}</dd></div>
+			<div><dt>{t('processing.videos')}</dt><dd>{queue.videos}</dd></div>
+		{/if}
+		{#if contentOn}<div><dt>{t('processing.documents')}</dt><dd>{queue.documents}</dd></div>{/if}
 		<div><dt>{t('processing.failed')}</dt><dd>{queue.failed}</dd></div>
 	</dl>
 {/if}
 {#if settings}
 	<form onsubmit={save}>
+		<h3>{t('module.title')}</h3>
+		<p class="muted">{t('module.hint')}</p>
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.photos} /> {t('module.photos')}</label>
+			<span class="muted">{t('module.photos_needs')} · {stateOf('photos')}</span>
+		</div>
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.office} /> {t('module.office')}</label>
+			<span class="muted">{t('module.office_needs')} · {stateOf('office')}</span>
+		</div>
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.content} /> {t('module.content')}</label>
+			<span class="muted">{t('module.content_needs')} · {stateOf('content')}</span>
+		</div>
+
+		{#if photosOn}
 		<h3>{t('processing.photos_videos')}</h3>
 		<label class="field">{t('processing.workers')}
 			<input type="number" min="1" max="16" required bind:value={settings.workers} />
@@ -74,23 +105,27 @@
 			</span>
 		</label>
 		<label><input type="checkbox" bind:checked={settings.transcode} /> {t('processing.transcode')}</label>
+		{/if}
 
 		<h3>{t('processing.search')}</h3>
-		<label><input type="checkbox" bind:checked={settings.content} /> {t('processing.read_content')}</label>
-		<label><input type="checkbox" bind:checked={settings.ocr} disabled={!settings.content} /> {t('processing.ocr')}</label>
-		<fieldset disabled={!settings.content || !settings.ocr}>
+		{#if !contentOn}
+		<p class="muted">{t('processing.content_off')}</p>
+		{:else}
+		<label><input type="checkbox" bind:checked={settings.ocr} /> {t('processing.ocr')}</label>
+		<fieldset disabled={!settings.ocr}>
 			<legend>{t('processing.ocr_languages')}</legend>
 			{#each Object.entries(languages) as [code, name]}
 				<label><input type="checkbox" checked={chosen.includes(code)} onchange={(e) => toggle(code, e.currentTarget.checked)} /> {name}</label>
 			{/each}
 		</fieldset>
 		<label class="field">{t('processing.docs_parallel')}
-			<select bind:value={settings.documents} disabled={!settings.content}>
+			<select bind:value={settings.documents}>
 				<option value={1}>{t('processing.docs_1')}</option>
 				<option value={2}>{t('processing.docs_2')}</option>
 			</select>
 		</label>
 		<button type="button" onclick={reindex}><RefreshCw size={17} />{t('processing.reindex')}</button>
+		{/if}
 
 		<h3>{t('processing.updates')}</h3>
 		<label><input type="checkbox" bind:checked={settings.updateCheck} /> {t('processing.update_check')}</label>
@@ -102,6 +137,15 @@
 {#if message.text}<p class={{ error: message.error }} role="status">{message.text}</p>{/if}
 
 <style>
+	.module {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+	.module span {
+		font-size: 0.85rem;
+		padding-left: 1.6rem;
+	}
 	.field {
 		display: flex;
 		flex-direction: column;

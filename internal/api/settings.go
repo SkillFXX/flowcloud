@@ -12,8 +12,11 @@ import (
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) error {
 	var out struct {
 		index.Settings
-		Cores int `json:"cores"`
-		Queue struct {
+		Photos  bool              `json:"photos"` // modules activés par l'administrateur
+		Office  bool              `json:"office"`
+		Modules map[string]string `json:"modules"` // état du service de chaque module
+		Cores   int               `json:"cores"`
+		Queue   struct {
 			Photos    int `json:"photos"`
 			Videos    int `json:"videos"`
 			Documents int `json:"documents"`
@@ -24,6 +27,10 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if out.Settings, err = (&index.Indexer{DB: s.DB}).LoadSettings(r.Context()); err != nil {
 		return err
 	}
+	if out.Photos, out.Office, _, err = s.choices(r.Context()); err != nil {
+		return err
+	}
+	out.Modules = s.moduleStates(r.Context())
 	out.Cores = runtime.NumCPU()
 	q := &out.Queue
 	if err := s.DB.QueryRow(r.Context(), `SELECT
@@ -38,7 +45,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 }
 
 func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) error {
-	var in index.Settings
+	var in struct {
+		index.Settings
+		Photos *bool `json:"photos"` // absent : inchangé
+		Office *bool `json:"office"`
+	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
@@ -51,10 +62,11 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		}
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4,
-		ocr = $5, languages = $6, documents = $7, update_check = $8`, in.Workers, in.Threads, in.Transcode, in.Content,
-		in.OCR, in.Languages, in.Documents, in.UpdateCheck); err != nil {
+		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office)`,
+		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office); err != nil {
 		return err
 	}
+	s.forgetChoices()
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

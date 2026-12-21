@@ -14,7 +14,8 @@ services:
       TZ: ${TZ:-Europe/Paris}
       FLOWCLOUD_DB: postgres://flowcloud@db:5432/flowcloud?sslmode=disable
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
-      TIKA_URL: http://tika:9998
+      # Analyse du contenu des documents (profil « tika »). « off » : recherche sur les noms seulement.
+      TIKA_URL: ${TIKA_URL-http://tika:9998}
       # Adresse par laquelle OnlyOffice joint FlowCloud (réseau interne par défaut).
       FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-http://app:8090}
       # Adresse d'OnlyOffice pour le navigateur, puis pour FlowCloud.
@@ -54,8 +55,10 @@ services:
       - onlyoffice-lib:/var/lib/onlyoffice
 
   # Lecture du texte des documents et OCR, pour la recherche.
+  # Retirer « tika » de COMPOSE_PROFILES (et mettre TIKA_URL=off) pour s'en passer.
   tika:
     image: apache/tika:${TIKA_VERSION:-4.3.0-full}
+    profiles: ["tika"]
     restart: unless-stopped
     command: ["-c", "/tika-config.json"]
     volumes: ["./tika-config.json:/tika-config.json:ro"]

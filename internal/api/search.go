@@ -162,7 +162,16 @@ func (s *Server) searchStatus(w http.ResponseWriter, r *http.Request, u user) er
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]int{"pending": pending, "failed": failed})
+	_, _, contentOn, err := s.choices(r.Context())
+	if err != nil {
+		return err
+	}
+	state := s.contentState(r.Context())
+	if !contentOn || state == stateUnconfigured {
+		pending, failed = 0, 0
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"pending": pending, "failed": failed,
+		"down": contentOn && state == stateDown})
 }
 
 // rescan relance l'indexation et réessaie les analyses en échec.

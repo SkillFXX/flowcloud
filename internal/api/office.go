@@ -64,8 +64,10 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 
 // editor renvoie la configuration signée avec laquelle le navigateur ouvre l'éditeur.
 func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
-	if !s.Office.Enabled() {
-		return fail(http.StatusNotFound, "OnlyOffice n'est pas configuré")
+	if _, officeOn, _, err := s.choices(r.Context()); err != nil {
+		return err
+	} else if !s.Office.Enabled() || !officeOn {
+		return fail(http.StatusNotFound, "OnlyOffice n'est pas disponible")
 	}
 	s.tree.Lock()
 	defer s.tree.Unlock()

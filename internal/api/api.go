@@ -28,6 +28,10 @@ type Server struct {
 	Web    fs.FS
 	Secure bool // cookie toujours réservé au HTTPS
 	Office office.Config
+	// ContentState : état du service d'analyse des documents (voir modules.go) ; absent = disponible.
+	ContentState func(context.Context) string
+
+	modules moduleCache
 	// Changed est appelé après toute requête qui a pu modifier le disque.
 	Changed func()
 	// Process relit sans attendre une photo qui vient d'être modifiée.

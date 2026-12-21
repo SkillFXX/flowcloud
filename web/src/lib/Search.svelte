@@ -1,7 +1,7 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import FileIcon from './FileIcon.svelte';
-	import { api, openFile } from './api.js';
+	import { api, features, openFile } from './api.js';
 	let { q, navigate, scope = null } = $props();
 	let results = $state(null);
 	let status = $state({ pending: 0, failed: 0 });
@@ -46,7 +46,11 @@
 </script>
 
 <h2>{scope ? (scope.path ? t('search.results_in', { q, name: scope.path.split('/').pop() }) : t('search.results_in_here', { q })) : t('search.results', { q })}</h2>
-{#if status.pending}
+{#if !features.content}
+	<p class="muted">{t('search.names_only')}</p>
+{:else if status.down}
+	<p class="muted">{t('search.down')}</p>
+{:else if status.pending}
 	<p class="muted">{t('search.pending', { count: status.pending })} <button class="link" onclick={load}>{t('common.refresh')}</button></p>
 {/if}
 {#if status.failed}<p class="muted">{t('search.failed', { count: status.failed })}</p>{/if}

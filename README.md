@@ -60,6 +60,22 @@ Faire pointer le reverse proxy (HTTPS) vers le port 8090. Il doit transmettre `X
 et `X-Forwarded-For` (Nginx Proxy Manager le fait) et accepter des requêtes d'au moins 10 Mo : les
 fichiers sont envoyés par morceaux de 8 Mo.
 
+## Modules
+
+Trois modules sont facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
+(OnlyOffice) et la recherche dans le contenu avec OCR (Tika). L'administrateur les active ou les désactive dans
+**Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
+renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
+Désactiver un module ne supprime rien.
+
+| Module | Service | Pour ne pas l'installer |
+|---|---|---|
+| Photothèque | ExifTool, libvips, FFmpeg (dans l'image) | — |
+| Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
+| Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
+
+Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
+
 ## OnlyOffice (édition des documents)
 
 OnlyOffice est installé avec FlowCloud. Il reste à renseigner deux lignes dans `.env` :
@@ -77,7 +93,7 @@ Son premier démarrage prend une ou deux minutes.
 adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
 `FLOWCLOUD_PUBLIC_URL` l'adresse à laquelle il peut joindre FlowCloud.
 
-**Sans édition :** laisser `COMPOSE_PROFILES`, `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` vides.
+**Sans édition :** voir « Fonctions facultatives » ci-dessus.
 
 ## Processeur et traitements
 

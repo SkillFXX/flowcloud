@@ -15,6 +15,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Photos bool `json:"photos"` // modules activés par l'administrateur
 		Office bool `json:"office"`
 		WebDAV bool `json:"webdav"`
+		Draw   bool `json:"draw"`
 		// Turnstile : la clé secrète n'est jamais renvoyée.
 		Turnstile          bool              `json:"turnstile"`
 		TurnstileSite      string            `json:"turnstileSite"`
@@ -41,6 +42,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		return err
 	}
 	out.WebDAV = s.webdavOn(r.Context())
+	out.Draw = s.drawOn(r.Context())
 	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '',
 		ai, ai_provider, ai_url, ai_model, ai_key <> '' FROM settings`).
 		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet, &out.AI, &out.AIProvider, &out.AIURL, &out.AIModel, &out.AIKeySet)
@@ -67,6 +69,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Photos          *bool   `json:"photos"` // absent : inchangé
 		Office          *bool   `json:"office"`
 		WebDAV          *bool   `json:"webdav"`
+		Draw            *bool   `json:"draw"`
 		Turnstile       *bool   `json:"turnstile"`
 		TurnstileSite   *string `json:"turnstileSite"`
 		TurnstileSecret *string `json:"turnstileSecret"` // vide ou absent : inchangé
@@ -100,9 +103,9 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		turnstile = COALESCE($12, turnstile), turnstile_site = COALESCE($13, turnstile_site),
 		turnstile_secret = COALESCE(nullif($14, ''), turnstile_secret), ai = COALESCE($15, ai),
 		ai_provider = COALESCE($16, ai_provider), ai_url = COALESCE($17, ai_url), ai_model = COALESCE($18, ai_model),
-		ai_key = COALESCE(nullif($19, ''), ai_key)`,
+		ai_key = COALESCE(nullif($19, ''), ai_key), draw = COALESCE($20, draw)`,
 		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
-		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey)); err != nil {
+		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw); err != nil {
 		return err
 	}
 	s.forgetChoices()

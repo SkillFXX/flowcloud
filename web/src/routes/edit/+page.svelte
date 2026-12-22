@@ -8,6 +8,7 @@
 	import { api, contentUrl } from '#lib/api.js';
 	import FileIcon from '#lib/FileIcon.svelte';
 	import TextEditor from '#lib/TextEditor.svelte';
+	import Drawing from '#lib/Drawing.svelte';
 
 	const q = page.url.searchParams;
 	const space = q.get('space');
@@ -19,15 +20,16 @@
 	const video = /\.(mp4|webm|m4v|mov)$/i.test(name);
 	const audio = /\.(mp3|ogg|wav|m4a|flac)$/i.test(name);
 	const framed = /\.pdf$/i.test(name);
+	const drawing = /\.excalidraw$/i.test(name);
 	const MAX_TEXT = 2 * 1024 * 1024;
 
 	// Les autres fichiers sont essayés comme du texte : un contenu binaire ou trop gros n'a pas d'aperçu.
-	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : 'probe');
+	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : drawing ? 'wait' : 'probe');
 	let text = $state('');
 	let readOnly = $state(true);
 	let dirty = $state(false);
 
-	async function probe() {
+	async function probe(draw = false) {
 		try {
 			const res = await fetch(contentUrl(space, path), { headers: { 'X-FlowCloud': '1' } });
 			if (!res.ok) throw new Error(`erreur ${res.status}`);
@@ -43,7 +45,7 @@
 			text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 			const details = await api('GET', `/spaces/${encodeURIComponent(space)}/details?path=${encodeURIComponent(path)}`);
 			readOnly = details.role === 'viewer';
-			kind = 'text';
+			kind = draw ? 'draw' : 'text';
 		} catch (e) {
 			// Un contenu qui n'est pas de l'UTF-8 valide lève une TypeError : ce n'est pas du texte.
 			kind = 'none';
@@ -88,6 +90,8 @@
 		let editor;
 		let left = false;
 		if (kind === 'probe') probe();
+		// Un dessin s'ouvre dans Excalidraw si le module est actif, sinon comme du texte.
+		if (drawing) api('GET', '/status').then((st) => probe(st.draw));
 		if (office) {
 			(async () => {
 				const status = await api('GET', '/status');
@@ -129,10 +133,12 @@
 			<video src={contentUrl(space, path)} controls autoplay></video>
 		{:else if kind === 'audio'}
 			<audio src={contentUrl(space, path)} controls autoplay></audio>
-		{:else if kind === 'probe'}
+		{:else if kind === 'probe' || kind === 'wait'}
 			<p class="muted">{t('common.loading')}</p>
 		{:else if kind === 'text'}
 			<TextEditor {space} {path} {name} {readOnly} {text} onchange={(d) => (dirty = d)} />
+		{:else if kind === 'draw'}
+			<Drawing {space} {path} {readOnly} {text} onchange={(d) => (dirty = d)} />
 		{:else if kind === 'frame'}
 			<iframe src={contentUrl(space, path)} title={name}></iframe>
 		{:else}

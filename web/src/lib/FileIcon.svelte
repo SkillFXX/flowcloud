@@ -1,5 +1,5 @@
 <script>
-	import { Folder, File, FileText, FileSpreadsheet, Presentation, Image, Film, Music, Archive, FileType } from '@lucide/svelte';
+	import { Folder, File, FileText, FileSpreadsheet, Presentation, Image, Film, Music, Archive, FileType, PenTool } from '@lucide/svelte';
 	let { name, dir = false, size = 20 } = $props();
 
 	const types = [
@@ -7,6 +7,7 @@
 		[/\.(xlsx?|ods|csv)$/i, FileSpreadsheet, '#4cb782'],
 		[/\.(pptx?|odp)$/i, Presentation, '#f0954a'],
 		[/\.pdf$/i, FileType, '#ef6a62'],
+		[/\.excalidraw$/i, PenTool, '#8b7cf6'],
 		[/\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|svg)$/i, Image, '#ef6a62'],
 		[/\.(mp4|mov|m4v|avi|mkv|webm|3gp|mts)$/i, Film, '#b58af2'],
 		[/\.(mp3|flac|wav|ogg|m4a)$/i, Music, '#e879b9'],

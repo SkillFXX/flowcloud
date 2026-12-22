@@ -73,6 +73,7 @@ Désactiver un module ne supprime rien.
 | Photothèque | ExifTool, libvips, FFmpeg (dans l'image) | — |
 | Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
 | Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
+| Dessins | Excalidraw (dans l'interface, rien à installer) | décocher le module dans l'administration |
 | Intelligence artificielle | Ollama (profil `ollama`), ou Gemini, ChatGPT, tout service compatible OpenAI | ne rien ajouter |
 
 **Intelligence artificielle :** le module résume un fichier (menu d'un fichier → « Résumer »), à partir du texte du

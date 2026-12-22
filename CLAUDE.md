@@ -64,6 +64,10 @@ identifiants de code en anglais.
   profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
 - Turnstile (connexion) : clés dans `settings` (la clé secrète ne sort jamais du serveur), vérifié dans `login`
   (`turnstile.go`) ; WebDAV (Basic) n'est pas concerné ; `FLOWCLOUD_TURNSTILE=off` coupe la vérification en secours.
+- Dessins : module `settings.draw` (activé par défaut, rien à installer). Excalidraw (React, `@excalidraw/excalidraw`) est dans
+  `web/src/lib/excalidraw.js`, chargé à la demande par `Drawing.svelte` pour les fichiers `.excalidraw` (JSON, enregistré tout seul
+  par `PUT /spaces/{space}/text`, donc limité à 2 Mio). Polices servies par FlowCloud (`scripts/copy-excalidraw-assets.mjs`, sans
+  la police chinoise Xiaolai). Pas de collaboration en temps réel pour le moment.
 - Module IA (`internal/api/ai.go`, `settings.ai*`) : un seul client « compatible OpenAI » (Ollama, Gemini, ChatGPT, autre ;
   clé jamais renvoyée au navigateur). Première fonction : résumer un fichier (`POST /spaces/{space}/summary`). Recherche par
   le sens (embeddings, pgvector) et photos : plus tard. Profil compose facultatif `ollama`.

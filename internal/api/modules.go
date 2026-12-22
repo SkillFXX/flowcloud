@@ -26,6 +26,7 @@ type moduleCache struct {
 	office  bool
 	content bool
 	webdav  bool
+	draw    bool
 	captcha bool // Turnstile
 	site    string
 	secret  string
@@ -45,9 +46,9 @@ func (s *Server) choices(ctx context.Context) (photos, office, content bool, err
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
 		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav, turnstile, turnstile_site, turnstile_secret,
-			ai, ai_url, ai_key, ai_model FROM settings`).
+			ai, ai_url, ai_key, ai_model, draw FROM settings`).
 			Scan(&c.photos, &c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
-				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model)
+				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw)
 		if err != nil {
 			return true, true, true, err
 		}
@@ -70,6 +71,16 @@ func (s *Server) webdavOn(ctx context.Context) bool {
 	s.modules.mu.Lock()
 	defer s.modules.mu.Unlock()
 	return s.modules.webdav
+}
+
+// drawOn : les dessins Excalidraw sont activés (par défaut oui).
+func (s *Server) drawOn(ctx context.Context) bool {
+	if _, _, _, err := s.choices(ctx); err != nil {
+		return false
+	}
+	s.modules.mu.Lock()
+	defer s.modules.mu.Unlock()
+	return s.modules.draw
 }
 
 // turnstile renvoie la clé de site et la clé secrète si la vérification est active, complète et non
@@ -152,7 +163,7 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
+	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
 }
 
 func (s *Server) turnstileState(ctx context.Context) string {

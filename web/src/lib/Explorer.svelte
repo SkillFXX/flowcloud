@@ -1,7 +1,7 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
-		ChevronRight, Download, EllipsisVertical, FilePlus2, Sparkles, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
+		ChevronRight, Download, EllipsisVertical, FilePlus2, Sparkles, PenTool, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
 	import { api, features, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
@@ -97,7 +97,8 @@
 						{ label: t('files.new_sheet'), icon: FileSpreadsheet, run: () => newDocument('xlsx') },
 						{ label: t('files.new_slides'), icon: Presentation, run: () => newDocument('pptx') }
 					]
-				: []
+				: [],
+			features.draw ? [{ label: t('files.new_drawing'), icon: PenTool, run: () => newDocument('excalidraw') }] : []
 		);
 	const newDocument = (ext) => (dialog = { type: 'document', name: '', ext });
 
@@ -722,6 +723,7 @@
 				<option value="docx">{t('files.type_docx')}</option>
 				<option value="xlsx">{t('files.type_xlsx')}</option>
 				<option value="pptx">{t('files.type_pptx')}</option>
+				{#if features.draw}<option value="excalidraw">{t('files.new_drawing')}</option>{/if}
 			</select>
 			<button class="primary">{t('common.create')}</button>
 		</form>

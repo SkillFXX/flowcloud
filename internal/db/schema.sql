@@ -244,6 +244,8 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS update_check boolean NOT NULL DEFA
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS photos boolean NOT NULL DEFAULT true;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS office boolean NOT NULL DEFAULT true;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS webdav boolean NOT NULL DEFAULT false;
+-- Dessins (Excalidraw, dans l'interface) : sans service à installer, activé par défaut.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS draw boolean NOT NULL DEFAULT true;
 -- Cloudflare Turnstile à la connexion : la clé secrète ne quitte jamais le serveur.
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS turnstile boolean NOT NULL DEFAULT false;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS turnstile_site text NOT NULL DEFAULT '';

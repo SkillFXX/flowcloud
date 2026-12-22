@@ -9,3 +9,4 @@ web/build/*
 /dev/*.local
 /*.tar.gz
 /*.dump
+web/static/excalidraw/

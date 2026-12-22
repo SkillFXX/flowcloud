@@ -81,7 +81,7 @@
 				rest.turnstileSecret = '';
 				rest.aiKey = '';
 				settings = rest;
-				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai };
+				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw };
 			}
 			first = false;
 		};
@@ -97,7 +97,7 @@
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['photos', 'office', 'content', 'webdav', 'ai'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['photos', 'office', 'content', 'webdav', 'ai', 'draw'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -129,6 +129,10 @@
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.content} /> {t('module.content')}</label>
 			{#if modules.content && modules.content !== 'ok'}<span class="muted">{stateOf('content')}</span>{/if}
+		</div>
+
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.draw} /> {t('module.draw')}</label>
 		</div>
 
 		<div class="module">

@@ -62,6 +62,8 @@ identifiants de code en anglais.
   « indisponible » (affiché ainsi dans l'administration, caché ailleurs). Désactiver ne supprime rien.
 - FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. OnlyOffice et Tika sont aussi des
   profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
+- Turnstile (connexion) : clés dans `settings` (la clé secrète ne sort jamais du serveur), vérifié dans `login`
+  (`turnstile.go`) ; WebDAV (Basic) n'est pas concerné ; `FLOWCLOUD_TURNSTILE=off` coupe la vérification en secours.
 - Quatrième module : WebDAV (`settings.webdav`, désactivé par défaut), sans service à installer.
 - `/api/status` donne `office`, `photos`, `content`, `webdav` (activé ET disponible) ; l'interface les lit dans `features`
   (`api.js`). Toute fonction dépendant d'un service doit s'y brancher (`internal/api/modules.go`).

@@ -166,7 +166,7 @@
 {#if error}
 	<p class="error" style="padding:1rem">{error}</p>
 {:else if status && !status.user}
-	<Login setup={!status.configured} ondone={load} />
+	<Login setup={!status.configured} ondone={load} turnstile={status.turnstile ?? ''} />
 {:else if status && space}
 	<div class="layout">
 		{#if drawer}<div class="veil" role="presentation" onclick={() => (drawer = false)}></div>{/if}

@@ -29,6 +29,8 @@ type credentials struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
 	Admin    bool   `json:"admin"`
+	// Turnstile : jeton de la vérification anti-robot, quand elle est active.
+	Turnstile string `json:"turnstile"`
 }
 
 // limiter bloque une adresse après trop d'échecs de connexion.
@@ -109,6 +111,9 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 		"photos":  photos && s.photosState() == stateOK,
 		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured,
 		"webdav":  s.webdavOn(r.Context())}
+	if site, _, on := s.turnstile(r.Context()); on {
+		out["turnstile"] = site
+	}
 	if u, err := s.currentUser(r); err == nil {
 		var theme, language string
 		if err := s.DB.QueryRow(r.Context(), `SELECT theme, language FROM users WHERE id = $1`, u.ID).Scan(&theme, &language); err != nil {
@@ -229,6 +234,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	key := clientIP(r) + "|" + login
 	if s.logins.recent(key) >= 10 {
 		return fail(http.StatusTooManyRequests, "trop de tentatives, réessayez dans 15 minutes")
+	}
+	if err := s.checkTurnstile(r, c.Turnstile); err != nil {
+		return err
 	}
 	var id int64
 	var hash string

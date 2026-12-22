@@ -33,6 +33,9 @@ type Server struct {
 	// ContentState : état du service d'analyse des documents (voir modules.go) ; absent = disponible.
 	ContentState func(context.Context) string
 
+	// TurnstileURL : adresse de vérification de Cloudflare (remplacée dans les tests).
+	TurnstileURL string
+
 	modules moduleCache
 	dav     davCreds
 	// Changed est appelé après toute requête qui a pu modifier le disque.

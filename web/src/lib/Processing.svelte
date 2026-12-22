@@ -41,6 +41,7 @@
 			modules = m;
 			// Ensuite, seuls la file et l'état des services sont rafraîchis : le formulaire en cours de saisie ne bouge pas.
 			if (first) {
+				rest.turnstileSecret = '';
 				settings = rest;
 				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav };
 			}
@@ -53,7 +54,7 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { cores, ...values } = settings;
+		const { cores, turnstileSecretSet, ...values } = settings;
 		try {
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
@@ -96,6 +97,19 @@
 			<label><input type="checkbox" bind:checked={settings.webdav} /> {t('module.webdav')}</label>
 			{#if modules.webdav && modules.webdav !== 'ok'}<span class="muted">{stateOf('webdav')}</span>{/if}
 		</div>
+
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.turnstile} /> {t('module.turnstile')}</label>
+			{#if modules.turnstile === 'unconfigured'}<span class="muted">{t('module.turnstile_keys')}</span>{/if}
+		</div>
+		{#if settings.turnstile}
+			<label class="field">{t('module.turnstile_site')}
+				<input type="text" autocomplete="off" bind:value={settings.turnstileSite} />
+			</label>
+			<label class="field">{t('module.turnstile_secret')}
+				<input type="password" autocomplete="new-password" placeholder={settings.turnstileSecretSet ? t('module.turnstile_saved') : ''} bind:value={settings.turnstileSecret} />
+			</label>
+		{/if}
 
 		{#if photosOn}
 		<h3>{t('processing.photos_videos')}</h3>

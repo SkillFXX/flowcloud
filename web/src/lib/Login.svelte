@@ -2,22 +2,48 @@
 	import { t } from './i18n.svelte.js';
 	import { api } from './api.js';
 	import Logo from './Logo.svelte';
-	let { setup, ondone } = $props();
+	let { setup, ondone, turnstile = '' } = $props();
 	let email = $state('');
 	let name = $state('');
 	let password = $state('');
 	let again = $state('');
 	let error = $state('');
+	// Vérification anti-robot Cloudflare Turnstile, si l'administrateur l'a activée.
+	let token = $state('');
+	let box = $state(null);
+	let widget;
+	let script;
+	const needsCheck = $derived(!!turnstile && !setup);
+	$effect(() => {
+		if (!needsCheck || !box) return;
+		script ??= new Promise((ok, ko) => {
+			if (window.turnstile) return ok();
+			const el = document.createElement('script');
+			el.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+			el.async = true;
+			el.onload = ok;
+			el.onerror = () => ko(new Error(t('login.check_unreachable')));
+			document.head.append(el);
+		});
+		script.then(
+			() => (widget = window.turnstile.render(box, { sitekey: turnstile, callback: (v) => (token = v), 'expired-callback': () => (token = '') })),
+			(e) => (error = e.message)
+		);
+	});
 
 	async function submit(event) {
 		event.preventDefault();
 		error = '';
 		if (setup && password !== again) return (error = t('login.passwords_differ'));
 		try {
-			await api('POST', setup ? '/setup' : '/login', { email: email.trim(), name, password });
+			await api('POST', setup ? '/setup' : '/login', { email: email.trim(), name, password, turnstile: token });
 			ondone();
 		} catch (e) {
 			error = e.message;
+			if (needsCheck && widget !== undefined) {
+				window.turnstile.reset(widget);
+				token = '';
+			}
 		}
 	}
 </script>
@@ -35,8 +61,9 @@
 			<input type="password" placeholder={t('login.password_again')} autocomplete="new-password" required bind:value={again} />
 			<p class="muted">{t('common.password_min')}</p>
 		{/if}
+		{#if needsCheck}<div bind:this={box}></div>{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<button class="primary">{setup ? t('login.create_account') : t('login.sign_in')}</button>
+		<button class="primary" disabled={needsCheck && !token}>{setup ? t('login.create_account') : t('login.sign_in')}</button>
 	</form>
 </main>
 

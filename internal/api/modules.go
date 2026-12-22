@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -25,6 +26,9 @@ type moduleCache struct {
 	office  bool
 	content bool
 	webdav  bool
+	captcha bool // Turnstile
+	site    string
+	secret  string
 	probes  map[string]probe
 }
 
@@ -39,7 +43,8 @@ func (s *Server) choices(ctx context.Context) (photos, office, content bool, err
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
-		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav FROM settings`).Scan(&c.photos, &c.office, &c.content, &c.webdav)
+		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav, turnstile, turnstile_site, turnstile_secret FROM settings`).
+			Scan(&c.photos, &c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret)
 		if err != nil {
 			return true, true, true, err
 		}
@@ -62,6 +67,21 @@ func (s *Server) webdavOn(ctx context.Context) bool {
 	s.modules.mu.Lock()
 	defer s.modules.mu.Unlock()
 	return s.modules.webdav
+}
+
+// turnstile renvoie la clé de site et la clé secrète si la vérification est active, complète et non
+// désactivée d'urgence (FLOWCLOUD_TURNSTILE=off, pour retrouver l'accès si Cloudflare est injoignable).
+func (s *Server) turnstile(ctx context.Context) (site, secret string, on bool) {
+	if os.Getenv("FLOWCLOUD_TURNSTILE") == "off" {
+		return "", "", false
+	}
+	if _, _, _, err := s.choices(ctx); err != nil {
+		return "", "", false
+	}
+	s.modules.mu.Lock()
+	defer s.modules.mu.Unlock()
+	c := &s.modules
+	return c.site, c.secret, c.captcha && c.site != "" && c.secret != ""
 }
 
 // photosOn : la photothèque est activée (les outils sont vérifiés à part, dans l'administration).
@@ -129,5 +149,16 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK}
+	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "turnstile": s.turnstileState(ctx)}
+}
+
+func (s *Server) turnstileState(ctx context.Context) string {
+	if _, _, on := s.turnstile(ctx); !on {
+		s.modules.mu.Lock()
+		defer s.modules.mu.Unlock()
+		if s.modules.site == "" || s.modules.secret == "" {
+			return stateUnconfigured
+		}
+	}
+	return stateOK
 }

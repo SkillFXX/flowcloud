@@ -62,7 +62,7 @@ fichiers sont envoyés par morceaux de 8 Mo.
 
 ## Modules
 
-Quatre modules sont facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
+Cinq réglages se trouvent dans Modules : la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et quatre modules facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
 (OnlyOffice), la recherche dans le contenu avec OCR (Tika) et l'accès WebDAV. L'administrateur les active ou les désactive dans
 **Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
 renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.

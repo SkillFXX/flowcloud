@@ -12,12 +12,16 @@ import (
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) error {
 	var out struct {
 		index.Settings
-		Photos  bool              `json:"photos"` // modules activés par l'administrateur
-		Office  bool              `json:"office"`
-		WebDAV  bool              `json:"webdav"`
-		Modules map[string]string `json:"modules"` // état du service de chaque module
-		Cores   int               `json:"cores"`
-		Queue   struct {
+		Photos bool `json:"photos"` // modules activés par l'administrateur
+		Office bool `json:"office"`
+		WebDAV bool `json:"webdav"`
+		// Turnstile : la clé secrète n'est jamais renvoyée.
+		Turnstile          bool              `json:"turnstile"`
+		TurnstileSite      string            `json:"turnstileSite"`
+		TurnstileSecretSet bool              `json:"turnstileSecretSet"`
+		Modules            map[string]string `json:"modules"` // état du service de chaque module
+		Cores              int               `json:"cores"`
+		Queue              struct {
 			Photos    int `json:"photos"`
 			Videos    int `json:"videos"`
 			Documents int `json:"documents"`
@@ -32,6 +36,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		return err
 	}
 	out.WebDAV = s.webdavOn(r.Context())
+	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '' FROM settings`).
+		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet)
+	if err != nil {
+		return err
+	}
 	out.Modules = s.moduleStates(r.Context())
 	out.Cores = runtime.NumCPU()
 	q := &out.Queue
@@ -49,9 +58,12 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) error {
 	var in struct {
 		index.Settings
-		Photos *bool `json:"photos"` // absent : inchangé
-		Office *bool `json:"office"`
-		WebDAV *bool `json:"webdav"`
+		Photos          *bool   `json:"photos"` // absent : inchangé
+		Office          *bool   `json:"office"`
+		WebDAV          *bool   `json:"webdav"`
+		Turnstile       *bool   `json:"turnstile"`
+		TurnstileSite   *string `json:"turnstileSite"`
+		TurnstileSecret *string `json:"turnstileSecret"` // vide ou absent : inchangé
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -65,8 +77,10 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		}
 	}
 	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4,
-		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office), webdav = COALESCE($11, webdav)`,
-		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV); err != nil {
+		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office), webdav = COALESCE($11, webdav),
+		turnstile = COALESCE($12, turnstile), turnstile_site = COALESCE($13, turnstile_site),
+		turnstile_secret = COALESCE(nullif($14, ''), turnstile_secret)`,
+		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret)); err != nil {
 		return err
 	}
 	s.forgetChoices()
@@ -81,4 +95,12 @@ func (s *Server) reindex(w http.ResponseWriter, r *http.Request, _ user) error {
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+func trimmed(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	t := strings.TrimSpace(*v)
+	return &t
 }

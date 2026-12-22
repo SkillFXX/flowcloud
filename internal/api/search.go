@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"flowcloud/internal/storage"
@@ -81,15 +82,58 @@ func prefixQuery(q string) string {
 	return strings.Join(words, " & ")
 }
 
-const searchSQL = `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query)
-	SELECT path, is_dir, inode,
-		CASE WHEN content <> '' AND tsv @@ query THEN ts_headline('fc_fr', left(content, 100000), query,
+// fileTypes : catégories proposées dans les filtres, par extension.
+var fileTypes = map[string][]string{
+	"document": {"pdf", "doc", "docx", "odt", "rtf", "txt", "md", "epub"},
+	"sheet":    {"xls", "xlsx", "ods", "csv"},
+	"slides":   {"ppt", "pptx", "odp"},
+	"image":    {"jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "svg", "heic", "heif", "tif", "tiff"},
+	"video":    {"mp4", "mov", "m4v", "webm", "avi", "mkv", "mts", "3gp"},
+	"audio":    {"mp3", "ogg", "wav", "m4a", "flac", "aac"},
+	"archive":  {"zip", "tar", "gz", "7z", "rar", "bz2", "xz"},
+}
+
+// searchQuery assemble la requête selon les filtres : champs interrogés (name, folder, content),
+// catégorie de fichier, dates de modification. Les paramètres sont toujours liés, jamais collés.
+func searchQuery(fields map[string]bool) string {
+	var match []string
+	if fields["name"] {
+		match = append(match, `unaccent(lower(regexp_replace(path, '^.*/', ''))) LIKE unaccent(lower($3))`)
+	}
+	if fields["folder"] {
+		// Le dossier qui contient l'élément, ou l'élément lui-même s'il est un dossier.
+		match = append(match, `(position('/' in path) > 0 AND unaccent(lower(regexp_replace(path, '/[^/]*$', ''))) LIKE unaccent(lower($3)))`,
+			`(is_dir AND unaccent(lower(regexp_replace(path, '^.*/', ''))) LIKE unaccent(lower($3)))`)
+	}
+	if fields["content"] {
+		match = append(match, `tsv @@ query`)
+	}
+	snippet := `''`
+	if fields["content"] {
+		snippet = `CASE WHEN content <> '' AND tsv @@ query THEN ts_headline('fc_fr', left(content, 100000), query,
 			E'StartSel=\x01, StopSel=\x02, MaxFragments=2, MaxWords=18, MinWords=8, FragmentDelimiter=" … "')
-		ELSE '' END
+		ELSE '' END`
+	}
+	return `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query)
+	SELECT path, is_dir, inode, ` + snippet + `
 	FROM index_files, q
 	WHERE space_id = $1 AND ($2 = '' OR path = $2 OR starts_with(path, $2 || '/'))
-		AND (tsv @@ query OR unaccent(lower(regexp_replace(path, '^.*/', ''))) LIKE unaccent(lower($3)))
+		AND (` + strings.Join(match, " OR ") + `)
+		AND ($6::text = '' OR ($6 = 'folder' AND is_dir)
+			OR (NOT is_dir AND lower(substring(path from '\.([^./]*)$')) = ANY($7::text[])))
+		-- Les dossiers n'ont pas de date fiable : un filtre de date ne garde que des fichiers.
+		AND (($8::bigint = 0 AND $9::bigint = 0) OR (NOT is_dir AND ($8 = 0 OR mtime >= $8) AND ($9 = 0 OR mtime < $9)))
 	ORDER BY ts_rank(tsv, query) DESC, path LIMIT 50`
+}
+
+// day lit une date AAAA-MM-JJ (heure du serveur) ; zéro si absente ou invalide.
+func day(v string, plus int) int64 {
+	d, err := time.ParseInLocation("2006-01-02", v, time.Local)
+	if err != nil {
+		return 0
+	}
+	return d.AddDate(0, 0, plus).UnixNano()
+}
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -97,6 +141,22 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 	if len(q) < 2 || len(q) > 200 || strings.ContainsRune(q, 0) {
 		return writeJSON(w, http.StatusOK, out)
 	}
+	fields := map[string]bool{}
+	for _, f := range strings.Split(r.URL.Query().Get("fields"), ",") {
+		if f == "name" || f == "folder" || f == "content" {
+			fields[f] = true
+		}
+	}
+	if len(fields) == 0 {
+		fields = map[string]bool{"name": true, "folder": true, "content": true}
+	}
+	kind := r.URL.Query().Get("type")
+	exts := fileTypes[kind]
+	if _, known := fileTypes[kind]; !known && kind != "folder" {
+		kind = ""
+	}
+	after, before := day(r.URL.Query().Get("after"), 0), day(r.URL.Query().Get("before"), 1)
+	sqlText := searchQuery(fields)
 	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 	scopes, err := s.scopes(r, u)
 	if err != nil {
@@ -119,7 +179,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 				from = ""
 			}
 		}
-		rows, err := s.DB.Query(r.Context(), searchSQL, sc.space, from, like, q, prefixQuery(q))
+		rows, err := s.DB.Query(r.Context(), sqlText, sc.space, from, like, q, prefixQuery(q), kind, exts, after, before)
 		if err != nil {
 			return err
 		}

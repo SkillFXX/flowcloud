@@ -1,16 +1,39 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import FileIcon from './FileIcon.svelte';
+	import { SlidersHorizontal } from '@lucide/svelte';
 	import { api, features, openFile } from './api.js';
 	let { q, navigate, scope = null } = $props();
 	let results = $state(null);
 	let status = $state({ pending: 0, failed: 0 });
 	let error = $state('');
+	// Filtres : champs interrogés, type de fichier, dates de modification.
+	let showFilters = $state(false);
+	let filters = $state({ name: true, folder: true, content: true, type: '', after: '', before: '' });
+	const fieldsOf = () => ['name', 'folder', 'content'].filter((f) => filters[f]);
+	const active = $derived(!(filters.name && filters.folder && filters.content) || filters.type || filters.after || filters.before);
+	const types = {
+		document: t('search.type_document'),
+		sheet: t('search.type_sheet'),
+		slides: t('search.type_slides'),
+		image: t('search.type_image'),
+		video: t('search.type_video'),
+		audio: t('search.type_audio'),
+		archive: t('search.type_archive'),
+		folder: t('search.type_folder')
+	};
 
 	async function load() {
 		const asked = q;
+		const params = new URLSearchParams({ q: asked });
+		if (scope) {
+			params.set('in', scope.space);
+			params.set('inpath', scope.path);
+		}
+		if (fieldsOf().length && fieldsOf().length < 3) params.set('fields', fieldsOf().join(','));
+		for (const k of ['type', 'after', 'before']) if (filters[k]) params.set(k, filters[k]);
 		try {
-			const [found, st] = await Promise.all([api('GET', `/search?q=${encodeURIComponent(asked)}${scope ? `&in=${encodeURIComponent(scope.space)}&inpath=${encodeURIComponent(scope.path)}` : ''}`), api('GET', '/search/status')]);
+			const [found, st] = await Promise.all([api('GET', `/search?${params}`), api('GET', '/search/status')]);
 			if (asked !== q) return;
 			results = found;
 			status = st;
@@ -23,6 +46,10 @@
 		q;
 		scope?.space;
 		scope?.path;
+		fieldsOf();
+		filters.type;
+		filters.after;
+		filters.before;
 		results = null;
 		load();
 	});
@@ -46,6 +73,27 @@
 </script>
 
 <h2>{scope ? (scope.path ? t('search.results_in', { q, name: scope.path.split('/').pop() }) : t('search.results_in_here', { q })) : t('search.results', { q })}</h2>
+<div class="filters">
+	<button class={{ link: true, on: active }} onclick={() => (showFilters = !showFilters)}><SlidersHorizontal size={16} />{t('search.filters')}</button>
+	{#if showFilters}
+		<div class="panel-filters">
+			<fieldset>
+				<legend>{t('search.in')}</legend>
+				<label><input type="checkbox" bind:checked={filters.name} /> {t('search.in_name')}</label>
+				<label><input type="checkbox" bind:checked={filters.folder} /> {t('search.in_folder')}</label>
+				{#if features.content}<label><input type="checkbox" bind:checked={filters.content} /> {t('search.in_content')}</label>{/if}
+			</fieldset>
+			<label>{t('common.type')}
+				<select bind:value={filters.type}>
+					<option value="">{t('search.type_any')}</option>
+					{#each Object.entries(types) as [k, label]}<option value={k}>{label}</option>{/each}
+				</select>
+			</label>
+			<label>{t('search.after')}<input type="date" bind:value={filters.after} /></label>
+			<label>{t('search.before')}<input type="date" bind:value={filters.before} /></label>
+		</div>
+	{/if}
+</div>
 {#if !features.content}
 	<p class="muted">{t('search.names_only')}</p>
 {:else if status.down}
@@ -77,6 +125,38 @@
 {/if}
 
 <style>
+	.filters {
+		margin-bottom: 0.6rem;
+	}
+	.filters .on {
+		color: var(--accent);
+	}
+	.panel-filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.9rem;
+		margin-top: 0.5rem;
+	}
+	.panel-filters label,
+	.panel-filters fieldset {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		font-size: 0.9rem;
+	}
+	.panel-filters fieldset {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.7rem;
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	.panel-filters fieldset label {
+		flex-direction: row;
+		align-items: center;
+	}
 	.results {
 		list-style: none;
 		margin: 0;

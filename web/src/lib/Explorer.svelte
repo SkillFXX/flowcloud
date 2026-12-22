@@ -86,7 +86,10 @@
 				{ label: t('files.upload_files'), icon: Upload, run: () => filePicker.click() },
 				{ label: t('files.upload_folder'), icon: FolderUp, run: () => dirPicker.click() }
 			],
-			[{ label: t('files.new_folder'), icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) }],
+			[
+				{ label: t('files.new_folder'), icon: FolderPlus, run: () => (dialog = { type: 'folder', name: '' }) },
+				{ label: t('files.new_file'), icon: FilePlus2, run: () => (dialog = { type: 'file', name: '' }) }
+			],
 			// Sans OnlyOffice, on ne peut pas créer ni modifier de documents bureautiques.
 			features.office
 				? [
@@ -376,6 +379,16 @@
 		if (created) openFile(spaceId, join(dir, created.name), created.name);
 	}
 
+	async function createFile(event) {
+		event.preventDefault();
+		const name = dialog.name.trim();
+		if (!name || name.includes('/')) return (dialog.error = t('files.invalid_name'));
+		const [spaceId, dir] = [space.id, path];
+		let created;
+		await run(async () => (created = await api('POST', `/spaces/${spaceId}/documents`, { path: join(dir, name) })));
+		if (created) openFile(spaceId, join(dir, created.name), created.name);
+	}
+
 	async function browse(dir) {
 		const list = await api('GET', `/spaces/${space.id}/files?path=${encodeURIComponent(dir)}`);
 		const excluded = dialog.names.map((n) => join(path, n));
@@ -661,6 +674,15 @@
 			<button onclick={() => dialog.resolve('both')}>{t('clash.both')}</button>
 			<button onclick={() => dialog.resolve('skip')}>{t('clash.skip')}</button>
 		</div>
+	</Modal>
+{:else if dialog?.type === 'file'}
+	<Modal title={t('files.new_file')} onclose={() => (dialog = null)}>
+		<form onsubmit={createFile}>
+			<!-- svelte-ignore a11y_autofocus -->
+			<input type="text" aria-label={t('common.name')} placeholder={t('files.file_placeholder')} required autofocus bind:value={dialog.name} />
+			<button class="primary">{t('common.create')}</button>
+		</form>
+		{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 	</Modal>
 {:else if dialog?.type === 'document'}
 	<Modal title={t('files.new_document')} onclose={() => (dialog = null)}>

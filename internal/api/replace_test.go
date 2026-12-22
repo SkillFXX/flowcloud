@@ -51,3 +51,26 @@ func TestUploadReplace(t *testing.T) {
 		t.Errorf("partage : %s", out)
 	}
 }
+
+// Un fichier vide de n'importe quel format se crée, sans jamais en écraser un autre.
+func TestCreateAnyFile(t *testing.T) {
+	newClient, data := setupTest(t)
+	alice := newClient()
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": "test-password-123"})
+	root := filepath.Join(data, "files", "alice")
+	alice.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "notes.md"})
+	alice.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "Makefile"})
+	if info, err := os.Stat(filepath.Join(root, "notes.md")); err != nil || info.Size() != 0 {
+		t.Errorf("notes.md : %v", err)
+	}
+	if out := alice.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "notes.md"}); !strings.Contains(out, "notes (2).md") {
+		t.Errorf("sans écraser : %s", out)
+	}
+	if info, err := os.Stat(filepath.Join(root, "x.DOCX")); err == nil {
+		t.Errorf("fichier inattendu %v", info)
+	}
+	alice.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "x.DOCX"})
+	if info, err := os.Stat(filepath.Join(root, "x.DOCX")); err != nil || info.Size() == 0 {
+		t.Errorf("x.DOCX doit recevoir le modèle bureautique : %v", err)
+	}
+}

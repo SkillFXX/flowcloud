@@ -34,7 +34,12 @@
 			if (Number(res.headers.get('Content-Length')) > MAX_TEXT) return (kind = 'big');
 			const bytes = new Uint8Array(await res.arrayBuffer());
 			if (bytes.length > MAX_TEXT) return (kind = 'big');
-			if (bytes.subarray(0, 8192).includes(0)) return (kind = 'none');
+			if (bytes.subarray(0, 8192).includes(0)) {
+				// Un document bureautique renommé : on reconnaît son contenu et on propose le bon nom.
+				const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+				if (head.startsWith('PK\x03\x04')) actual = head.includes('word/') ? 'docx' : head.includes('xl/') ? 'xlsx' : head.includes('ppt/') ? 'pptx' : '';
+				return (kind = 'binary');
+			}
 			text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 			const details = await api('GET', `/spaces/${encodeURIComponent(space)}/details?path=${encodeURIComponent(path)}`);
 			readOnly = details.role === 'viewer';
@@ -46,6 +51,18 @@
 		}
 	}
 	let error = $state('');
+	let actual = $state(''); // vrai format d'un document renommé
+
+	async function renameToActual() {
+		const to = path.replace(/\.[^./]*$/, '') + '.' + actual;
+		try {
+			await api('POST', `/spaces/${encodeURIComponent(space)}/move`, { from: path, to });
+			const next = new URLSearchParams({ space, path: to, name: to.split('/').pop() });
+			location.replace(`/edit?${next}`);
+		} catch (e) {
+			error = e.message;
+		}
+	}
 
 	// Retour à la vue d'où l'on vient ; à défaut (lien direct), à l'accueil.
 	let came = false;
@@ -121,8 +138,9 @@
 		{:else}
 			<div class="none">
 				<FileIcon {name} size={56} />
-				<p class="muted">{kind === 'big' ? t('editor.too_big') : t('editor.no_preview')}</p>
-				<a class="button primary" href={contentUrl(space, path, true)}>{t('common.download')}</a>
+				<p class="muted">{kind === 'big' ? t('editor.too_big') : kind === 'binary' ? (actual ? t('editor.renamed_office', { ext: actual }) : t('editor.binary')) : t('editor.no_preview')}</p>
+				{#if actual}<button class="primary" onclick={renameToActual}>{t('editor.rename_to', { ext: actual })}</button>{/if}
+				<a class={{ button: true, primary: !actual }} href={contentUrl(space, path, true)}>{t('common.download')}</a>
 			</div>
 		{/if}
 	</div>

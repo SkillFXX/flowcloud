@@ -29,10 +29,8 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	content, ok := office.Blank(strings.TrimPrefix(path.Ext(in.Path), "."))
-	if !ok {
-		return fail(http.StatusBadRequest, "format non pris en charge")
-	}
+	// Un format bureautique reçoit un modèle vide ; tout autre nom, un fichier vide.
+	content, _ := office.Blank(strings.ToLower(strings.TrimPrefix(path.Ext(in.Path), ".")))
 	s.tree.Lock()
 	defer s.tree.Unlock()
 	l, err := s.resolve(r, u, in.Path, true)

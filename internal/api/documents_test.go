@@ -48,7 +48,7 @@ func TestDocumentsAndZip(t *testing.T) {
 		}
 		os.Remove(filepath.Join(root, "Été", out.Name))
 	}
-	alice.want(400, "POST", "/api/spaces/1/documents", map[string]any{"path": "x.exe"})
+	alice.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "x.exe"}) // tout format : fichier vide
 	alice.want(400, "POST", "/api/spaces/1/documents", map[string]any{"path": "../x.docx"})
 	alice.want(404, "POST", "/api/spaces/1/documents", map[string]any{"path": "absent/x.docx"})
 

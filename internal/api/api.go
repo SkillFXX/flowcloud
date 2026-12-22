@@ -133,6 +133,8 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/storage", s.diskUsage)
 	auth("POST /api/spaces/{space}/folders", s.makeFolder)
 	auth("POST /api/spaces/{space}/move", s.move)
+	auth("POST /api/spaces/{space}/summary", s.summarize)
+	admin("GET /api/ai/models", s.aiModels)
 	auth("POST /api/spaces/{space}/extract", s.extract)
 	auth("PUT /api/spaces/{space}/text", s.saveText)
 	auth("POST /api/spaces/{space}/copy", s.copyItem)

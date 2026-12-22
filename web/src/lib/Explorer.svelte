@@ -1,7 +1,7 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
-		ChevronRight, Download, EllipsisVertical, FilePlus2, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
+		ChevronRight, Download, EllipsisVertical, FilePlus2, Sparkles, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
 	} from '@lucide/svelte';
 	import { api, features, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
@@ -330,7 +330,8 @@
 						href: downloadUrl(names)
 					},
 					one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry }) },
-					one && entry.dir && pinItem(join(path, entry.name))
+					one && entry.dir && pinItem(join(path, entry.name)),
+					one && !entry.dir && features.ai && summarizable(entry.name) && { label: t('ai.summarize'), icon: Sparkles, run: () => summarize(entry) }
 				],
 				[
 					one && canWrite && { label: t('common.rename'), icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
@@ -346,6 +347,22 @@
 				[canWrite && { label: t('files.trash'), icon: Trash2, danger: true, run: () => remove(names) }]
 			)
 		);
+	}
+
+	// Tout ce qui peut contenir du texte ; le serveur refuse le reste.
+	const summarizable = (name) => !/\.(jpe?g|png|gif|webp|avif|bmp|svg|heic|mp[34]|mov|webm|mkv|avi|m4[av]|ogg|wav|flac|zip|tar|gz|7z|rar)$/i.test(name);
+
+	async function summarize(entry) {
+		dialog = { type: 'summary', name: entry.name, text: '', loading: true, error: '' };
+		const current = dialog;
+		try {
+			const out = await api('POST', `/spaces/${space.id}/summary?path=${encodeURIComponent(join(path, entry.name))}`);
+			current.text = out.summary;
+			current.truncated = out.truncated;
+		} catch (e) {
+			current.error = e.message;
+		}
+		current.loading = false;
 	}
 
 	function pinItem(target) {
@@ -675,6 +692,18 @@
 			<button onclick={() => dialog.resolve('skip')}>{t('clash.skip')}</button>
 		</div>
 	</Modal>
+{:else if dialog?.type === 'summary'}
+	<Modal title={t('ai.summary_of', { name: dialog.name })} onclose={() => (dialog = null)}>
+		{#if dialog.loading}
+			<p class="muted">{t('ai.working')}</p>
+		{:else if dialog.error}
+			<p class="error">{dialog.error}</p>
+		{:else}
+			<p class="summary">{dialog.text}</p>
+			{#if dialog.truncated}<p class="muted">{t('ai.truncated')}</p>{/if}
+			<p class="muted">{t('ai.generated')}</p>
+		{/if}
+	</Modal>
 {:else if dialog?.type === 'file'}
 	<Modal title={t('files.new_file')} onclose={() => (dialog = null)}>
 		<form onsubmit={createFile}>
@@ -715,6 +744,9 @@
 {/if}
 
 <style>
+	.summary {
+		white-space: pre-wrap;
+	}
 	.clash {
 		margin: 0 0 1rem;
 		padding-left: 1.2rem;

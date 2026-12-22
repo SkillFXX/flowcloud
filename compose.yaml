@@ -68,7 +68,17 @@ services:
       # Un cœur par document ; leur nombre se règle dans FlowCloud.
       OMP_THREAD_LIMIT: "1"
 
+  # IA locale (module « Intelligence artificielle »). Profil facultatif : « ollama » dans COMPOSE_PROFILES,
+  # puis adresse http://ollama:11434/v1 dans Administration → Maintenance → Modules, et télécharger un modèle :
+  #   docker compose exec ollama ollama pull llama3.2
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+
 volumes:
   db:
+  ollama:
   onlyoffice-data:
   onlyoffice-lib:

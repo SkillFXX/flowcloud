@@ -73,6 +73,13 @@ Désactiver un module ne supprime rien.
 | Photothèque | ExifTool, libvips, FFmpeg (dans l'image) | — |
 | Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
 | Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
+| Intelligence artificielle | Ollama (profil `ollama`), ou Gemini, ChatGPT, tout service compatible OpenAI | ne rien ajouter |
+
+**Intelligence artificielle :** le module résume un fichier (menu d'un fichier → « Résumer »), à partir du texte du
+fichier ou de celui qu'a extrait Tika. L'administrateur choisit le fournisseur (Ollama, Google Gemini, OpenAI ou
+tout service compatible OpenAI), l'adresse, la clé d'API et le modèle. Pour une IA locale, ajouter `ollama` à
+`COMPOSE_PROFILES`, relancer, télécharger un modèle (`docker compose exec ollama ollama pull llama3.2`) puis
+régler l'adresse `http://ollama:11434/v1`. Avec un service distant, le contenu des fichiers résumés lui est envoyé.
 
 Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
 

@@ -248,3 +248,9 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS webdav boolean NOT NULL DEFAULT fa
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS turnstile boolean NOT NULL DEFAULT false;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS turnstile_site text NOT NULL DEFAULT '';
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS turnstile_secret text NOT NULL DEFAULT '';
+-- IA : un client « compatible OpenAI » (Ollama, Gemini, ChatGPT…). La clé ne quitte jamais le serveur.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai boolean NOT NULL DEFAULT false;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_provider text NOT NULL DEFAULT 'ollama';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_url text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_key text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_model text NOT NULL DEFAULT '';

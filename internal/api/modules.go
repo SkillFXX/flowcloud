@@ -29,6 +29,7 @@ type moduleCache struct {
 	captcha bool // Turnstile
 	site    string
 	secret  string
+	ai      aiConfig
 	probes  map[string]probe
 }
 
@@ -43,8 +44,10 @@ func (s *Server) choices(ctx context.Context) (photos, office, content bool, err
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
-		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav, turnstile, turnstile_site, turnstile_secret FROM settings`).
-			Scan(&c.photos, &c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret)
+		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav, turnstile, turnstile_site, turnstile_secret,
+			ai, ai_url, ai_key, ai_model FROM settings`).
+			Scan(&c.photos, &c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
+				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model)
 		if err != nil {
 			return true, true, true, err
 		}
@@ -149,7 +152,7 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "turnstile": s.turnstileState(ctx)}
+	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
 }
 
 func (s *Server) turnstileState(ctx context.Context) string {

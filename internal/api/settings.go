@@ -19,6 +19,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Turnstile          bool              `json:"turnstile"`
 		TurnstileSite      string            `json:"turnstileSite"`
 		TurnstileSecretSet bool              `json:"turnstileSecretSet"`
+		AI                 bool              `json:"ai"`
+		AIProvider         string            `json:"aiProvider"`
+		AIURL              string            `json:"aiURL"`
+		AIModel            string            `json:"aiModel"`
+		AIKeySet           bool              `json:"aiKeySet"`
 		Modules            map[string]string `json:"modules"` // état du service de chaque module
 		Cores              int               `json:"cores"`
 		Queue              struct {
@@ -36,8 +41,9 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		return err
 	}
 	out.WebDAV = s.webdavOn(r.Context())
-	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '' FROM settings`).
-		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet)
+	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '',
+		ai, ai_provider, ai_url, ai_model, ai_key <> '' FROM settings`).
+		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet, &out.AI, &out.AIProvider, &out.AIURL, &out.AIModel, &out.AIKeySet)
 	if err != nil {
 		return err
 	}
@@ -64,12 +70,25 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Turnstile       *bool   `json:"turnstile"`
 		TurnstileSite   *string `json:"turnstileSite"`
 		TurnstileSecret *string `json:"turnstileSecret"` // vide ou absent : inchangé
+		AI              *bool   `json:"ai"`
+		AIProvider      *string `json:"aiProvider"`
+		AIURL           *string `json:"aiURL"`
+		AIModel         *string `json:"aiModel"`
+		AIKey           *string `json:"aiKey"` // vide ou absent : inchangé
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
 	if in.Workers < 1 || in.Workers > 16 || in.Threads < 1 || in.Threads > 256 || in.Documents < 1 || in.Documents > 2 {
 		return errBadInput
+	}
+	if in.AIProvider != nil && !slices.Contains([]string{"ollama", "gemini", "openai", "custom"}, strings.TrimSpace(*in.AIProvider)) {
+		return errBadInput
+	}
+	if in.AIURL != nil {
+		if err := validAIURL(strings.TrimSpace(*in.AIURL)); err != nil {
+			return fail(http.StatusBadRequest, err.Error())
+		}
 	}
 	for _, l := range strings.Split(in.Languages, "+") {
 		if !slices.Contains(index.OCRLanguages, l) {
@@ -79,8 +98,11 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if _, err := s.DB.Exec(r.Context(), `UPDATE settings SET workers = $1, threads = $2, transcode = $3, content = $4,
 		ocr = $5, languages = $6, documents = $7, update_check = $8, photos = COALESCE($9, photos), office = COALESCE($10, office), webdav = COALESCE($11, webdav),
 		turnstile = COALESCE($12, turnstile), turnstile_site = COALESCE($13, turnstile_site),
-		turnstile_secret = COALESCE(nullif($14, ''), turnstile_secret)`,
-		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret)); err != nil {
+		turnstile_secret = COALESCE(nullif($14, ''), turnstile_secret), ai = COALESCE($15, ai),
+		ai_provider = COALESCE($16, ai_provider), ai_url = COALESCE($17, ai_url), ai_model = COALESCE($18, ai_model),
+		ai_key = COALESCE(nullif($19, ''), ai_key)`,
+		in.Workers, in.Threads, in.Transcode, in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Photos, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
+		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey)); err != nil {
 		return err
 	}
 	s.forgetChoices()

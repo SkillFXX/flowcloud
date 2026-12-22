@@ -8,6 +8,43 @@
 	let settings = $state(null);
 	let modules = $state({}); // état du service de chaque module, relevé à chaque rafraîchissement
 	let initial = null;
+	let models = $state([]);
+	const presets = {
+		ollama: 'http://ollama:11434/v1',
+		gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+		openai: 'https://api.openai.com/v1',
+		custom: ''
+	};
+	const providers = [['ollama', 'Ollama'], ['gemini', 'Google Gemini'], ['openai', 'OpenAI (ChatGPT)'], ['custom', t('module.ai_custom')]];
+	// Le contenu des fichiers résumés part vers ce service : on le dit quand il n'est pas sur le réseau privé.
+	const external = $derived.by(() => {
+		try {
+			const h = new URL(settings?.aiURL || '').hostname;
+			return !(h === 'localhost' || !h.includes('.') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h.endsWith('.local'));
+		} catch {
+			return false;
+		}
+	});
+	function pickProvider(code) {
+		const was = presets[settings.aiProvider];
+		settings.aiProvider = code;
+		if (!settings.aiURL || settings.aiURL === was) settings.aiURL = presets[code];
+		models = [];
+	}
+	async function loadModels() {
+		try {
+			const { cores, turnstileSecretSet, aiKeySet, ...values } = settings;
+			await api('PUT', '/settings', values);
+			models = await api('GET', '/ai/models');
+			if (settings.aiKey) {
+				settings.aiKey = '';
+				settings.aiKeySet = true;
+			}
+			message = { text: '', error: false };
+		} catch (e) {
+			fail(e);
+		}
+	}
 	const photosOn = $derived(settings?.photos !== false);
 	const contentOn = $derived(!!settings?.content && modules.content !== 'unconfigured');
 	// Libellé de l'état : un module activé dont le service manque ou ne répond pas est indisponible.
@@ -42,8 +79,9 @@
 			// Ensuite, seuls la file et l'état des services sont rafraîchis : le formulaire en cours de saisie ne bouge pas.
 			if (first) {
 				rest.turnstileSecret = '';
+				rest.aiKey = '';
 				settings = rest;
-				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav };
+				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai };
 			}
 			first = false;
 		};
@@ -54,12 +92,12 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { cores, turnstileSecretSet, ...values } = settings;
+		const { cores, turnstileSecretSet, aiKeySet, ...values } = settings;
 		try {
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['photos', 'office', 'content', 'webdav'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['photos', 'office', 'content', 'webdav', 'ai'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -109,6 +147,30 @@
 			<label class="field">{t('module.turnstile_secret')}
 				<input type="password" autocomplete="new-password" placeholder={settings.turnstileSecretSet ? t('module.turnstile_saved') : ''} bind:value={settings.turnstileSecret} />
 			</label>
+		{/if}
+
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.ai} /> {t('module.ai')}</label>
+			{#if modules.ai && modules.ai !== 'ok'}<span class="muted">{stateOf('ai')}</span>{/if}
+		</div>
+		{#if settings.ai}
+			<label class="field">{t('module.ai_provider')}
+				<select value={settings.aiProvider} onchange={(e) => pickProvider(e.currentTarget.value)}>
+					{#each providers as [code, label]}<option value={code}>{label}</option>{/each}
+				</select>
+			</label>
+			<label class="field">{t('module.ai_url')}
+				<input type="url" autocomplete="off" bind:value={settings.aiURL} />
+			</label>
+			<label class="field">{t('module.ai_key')}
+				<input type="password" autocomplete="new-password" placeholder={settings.aiKeySet ? t('module.turnstile_saved') : ''} bind:value={settings.aiKey} />
+			</label>
+			<label class="field">{t('module.ai_model')}
+				<input type="text" list="ai-models" autocomplete="off" bind:value={settings.aiModel} />
+				<datalist id="ai-models">{#each models as m}<option value={m}></option>{/each}</datalist>
+			</label>
+			<button type="button" onclick={loadModels}><RefreshCw size={17} />{t('module.ai_models')}</button>
+			{#if external}<p class="muted">{t('module.ai_external')}</p>{/if}
 		{/if}
 
 		{#if photosOn}

@@ -71,6 +71,7 @@
 			features.photos = status.photos !== false;
 			features.content = status.content !== false;
 			features.webdav = !!status.webdav;
+			features.ai = !!status.ai;
 			if (status.user) {
 				applyTheme(status.user.theme);
 				setLocale(status.user.language);

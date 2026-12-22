@@ -77,6 +77,9 @@ func TestAISummary(t *testing.T) {
 	if asked.Load() != 1 {
 		t.Errorf("appels au modèle : %d", asked.Load())
 	}
+	if got := upstreamReason([]byte(`[{"error":{"message":"models/x is not\n found"}}]`)); got != " : models/x is not found" {
+		t.Errorf("motif : %q", got)
+	}
 	// Service injoignable : indisponible, pas d'erreur ailleurs.
 	model.Close()
 	settings["aiURL"] = "http://127.0.0.1:1/v1"

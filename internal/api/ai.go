@@ -84,7 +84,7 @@ func (s *Server) chat(ctx context.Context, c aiConfig, messages []chatMessage) (
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode != http.StatusOK {
-		return "", fail(http.StatusBadGateway, fmt.Sprintf("le service d'IA a refusé la demande (%d)", res.StatusCode))
+		return "", fail(http.StatusBadGateway, fmt.Sprintf("le service d'IA a refusé la demande (%d)%s", res.StatusCode, upstreamReason(raw)))
 	}
 	var out struct {
 		Choices []struct {
@@ -208,4 +208,24 @@ func validAIURL(v string) error {
 		return errors.New("adresse du service d'IA invalide")
 	}
 	return nil
+}
+
+// upstreamReason extrait le motif d'un refus du service d'IA (objet ou liste d'objets « error »), sans le reste.
+func upstreamReason(raw []byte) string {
+	var one struct{ Error struct{ Message string } }
+	var many []struct{ Error struct{ Message string } }
+	msg := ""
+	if json.Unmarshal(raw, &one) == nil {
+		msg = one.Error.Message
+	} else if json.Unmarshal(raw, &many) == nil && len(many) > 0 {
+		msg = many[0].Error.Message
+	}
+	msg = strings.Join(strings.Fields(msg), " ")
+	if msg == "" {
+		return ""
+	}
+	if r := []rune(msg); len(r) > 200 {
+		msg = string(r[:200]) + "…"
+	}
+	return " : " + msg
 }

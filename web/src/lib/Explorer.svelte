@@ -399,9 +399,26 @@
 		});
 
 	// items : { file, dir } où dir est le dossier relatif à target
-	function send(items, target = path) {
+	async function send(items, target = path) {
 		if (!canWrite) return;
-		sendFiles(space.id, items.map(({ file, dir }) => ({ file, directory: dir ? join(target, dir) : target })), refresh);
+		const list = items.map(({ file, dir }) => ({ file, directory: dir ? join(target, dir) : target }));
+		// Les fichiers qui existent déjà : remplacer, ignorer ou garder les deux.
+		const names = new Map();
+		for (const { directory } of list) {
+			if (names.has(directory)) continue;
+			const entries = await api('GET', `/spaces/${space.id}/files?path=${encodeURIComponent(directory)}`).catch(() => []);
+			names.set(directory, new Set(entries.filter((e) => !e.dir).map((e) => e.name)));
+		}
+		const clashes = list.filter((it) => names.get(it.directory).has(it.file.name));
+		let choice = 'both';
+		if (clashes.length) {
+			choice = await new Promise((resolve) => (dialog = { type: 'clash', names: clashes.map((c) => c.file.name), resolve }));
+			dialog = null;
+			if (!choice) return;
+		}
+		const out = list.filter((it) => !(choice === 'skip' && clashes.includes(it)));
+		for (const it of clashes) it.replace = choice === 'replace';
+		if (out.length) sendFiles(space.id, out, refresh);
 	}
 
 	function picked(event) {
@@ -633,6 +650,18 @@
 		</form>
 		{#if dialog.error}<p class="error">{dialog.error}</p>{/if}
 	</Modal>
+{:else if dialog?.type === 'clash'}
+	<Modal title={t('clash.title', { count: dialog.names.length })} onclose={() => dialog.resolve(null)}>
+		<ul class="clash">
+			{#each dialog.names.slice(0, 5) as name}<li>{name}</li>{/each}
+			{#if dialog.names.length > 5}<li class="muted">{t('clash.more', { count: dialog.names.length - 5 })}</li>{/if}
+		</ul>
+		<div class="actions">
+			<button class="primary" onclick={() => dialog.resolve('replace')}>{t('clash.replace')}</button>
+			<button onclick={() => dialog.resolve('both')}>{t('clash.both')}</button>
+			<button onclick={() => dialog.resolve('skip')}>{t('clash.skip')}</button>
+		</div>
+	</Modal>
 {:else if dialog?.type === 'document'}
 	<Modal title={t('files.new_document')} onclose={() => (dialog = null)}>
 		<form onsubmit={createDocument}>
@@ -664,6 +693,16 @@
 {/if}
 
 <style>
+	.clash {
+		margin: 0 0 1rem;
+		padding-left: 1.2rem;
+		word-break: break-all;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
 	.explorer {
 		display: flex;
 		flex-direction: column;

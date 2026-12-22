@@ -46,14 +46,14 @@ const CHUNK = 8 * 1024 * 1024;
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
 // Envoi par morceaux (protocole tus) : après une coupure, on reprend où on en était.
-export async function upload(space, directory, file, onProgress) {
+export async function upload(space, directory, file, onProgress, replace = false) {
 	const created = await check(
 		await fetch(`/api/spaces/${space}/uploads`, {
 			method: 'POST',
 			headers: {
 				...headers,
 				'Upload-Length': String(file.size),
-				'Upload-Metadata': `filename ${b64(file.name)},directory ${b64(directory)}`
+				'Upload-Metadata': `filename ${b64(file.name)},directory ${b64(directory)}${replace ? ',replace ' + b64('1') : ''}`
 			}
 		})
 	);

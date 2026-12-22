@@ -32,6 +32,8 @@ type upload struct {
 	Path   string `json:"path"`  // destination, relative à Space
 	Size   int64  `json:"size"`
 	Dest   int64  `json:"dest"` // espace qui recevra le fichier, pour le quota
+	// Replace : remplacer un fichier du même nom au lieu d'en créer un autre (« nom (2) »).
+	Replace bool `json:"replace,omitempty"`
 }
 
 func (s *Server) uploadFiles(id string) (data, info string) {
@@ -80,7 +82,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, u user) er
 	_, hash := auth.NewToken()
 	id := hex.EncodeToString(hash[:16])
 	data, info := s.uploadFiles(id)
-	up := upload{u.ID, r.PathValue("space"), target, size, l.Space}
+	up := upload{u.ID, r.PathValue("space"), target, size, l.Space, meta["replace"] == "1"}
 	b, err := json.Marshal(up)
 	if err != nil {
 		return err
@@ -265,6 +267,9 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) (du
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return false, err
 	}
+	if old, err := os.Lstat(target); err == nil && up.Replace && old.Mode().IsRegular() {
+		return false, s.replaceFile(r.Context(), u, l, data, info, id, old)
+	}
 	final, err := s.Store.Place(data, target)
 	if err != nil {
 		return false, err
@@ -272,6 +277,32 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) (du
 	s.record(r.Context(), l.Space, path.Join(path.Dir(l.Path), filepath.Base(final)), u.ID, "uploaded", "")
 	s.uploads.Delete(id)
 	return false, os.Remove(info)
+}
+
+// replaceFile remplace un fichier par un envoi terminé. Le nouveau fichier change d'inode : les partages
+// de l'ancien le suivent. L'appelant tient s.tree.
+func (s *Server) replaceFile(ctx context.Context, u user, l location, data, info, id string, old os.FileInfo) error {
+	if st, err := os.Stat(data); err == nil {
+		if grow := st.Size() - old.Size(); grow > 0 {
+			if err := s.checkQuota(ctx, l.Space, grow); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.Rename(data, l.Full); err != nil {
+		return err
+	}
+	cur, err := os.Lstat(l.Full)
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3 AND trash_id IS NULL`,
+		l.Space, l.Path, storage.Inode(old), storage.Inode(cur)); err != nil {
+		return err
+	}
+	s.record(ctx, l.Space, l.Path, u.ID, "edited", "")
+	s.uploads.Delete(id)
+	return os.Remove(info)
 }
 
 const (

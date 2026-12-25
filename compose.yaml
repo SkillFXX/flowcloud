@@ -23,6 +23,8 @@ services:
       # Ancien réglage, repris une fois dans l'administration.
       ONLYOFFICE_URL: ${ONLYOFFICE_URL:-}
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
+      # Secours : « off » dans .env coupe l'anti-robot de la connexion si Cloudflare est injoignable.
+      FLOWCLOUD_TURNSTILE: ${FLOWCLOUD_TURNSTILE:-}
     depends_on:
       db:
         condition: service_healthy

@@ -35,6 +35,7 @@
 	const canShare = $derived(canWrite && !space.shared);
 	const crumbs = $derived(path ? path.split('/') : []);
 	const previewable = /\.(jpe?g|png|gif|webp|avif|heic|heif|tiff?|pdf|mp4|mov|m4v|webm|avi|mkv)$/i;
+	const officeFile = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i; // vignette faite par OnlyOffice
 
 	const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true });
 	const sorts = {
@@ -572,7 +573,7 @@
 		{#if view === 'grid' && !entry.dir}
 			<button class="preview" tabindex="-1" aria-hidden="true" onclick={(e) => clicked(e, entry)}>
 				<FileIcon name={entry.name} size={52} />
-				{#if previewable.test(entry.name)}
+				{#if previewable.test(entry.name) || (features.office && officeFile.test(entry.name))}
 					<img src={thumbUrl(space.id, target, entry.modified)} alt="" loading="lazy" draggable="false" onload={(e) => e.currentTarget.parentElement.classList.add('ready')} onerror={(e) => e.currentTarget.remove()} />
 				{/if}
 			</button>

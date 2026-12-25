@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -123,5 +125,64 @@ func TestOffice(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(data, "files", "alice", "b (récupéré).docx")); string(b) != "modifié" {
 		t.Errorf("travail perdu : %q", b)
+	}
+}
+
+func TestOfficeThumb(t *testing.T) {
+	const secret = "secret-de-test"
+	var anon client
+	reply := `{"error":-4}`
+	var calls int
+	var ds *httptest.Server
+	ds = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/converter": // ancienne version
+			http.NotFound(w, r)
+		case "/ConvertService.ashx":
+			calls++
+			var in struct{ Token, URL, Filetype string }
+			json.NewDecoder(r.Body).Decode(&in)
+			var signed struct{ URL string }
+			if office.Verify(secret, in.Token, &signed) != nil || signed.URL != in.URL || in.Filetype != "docx" {
+				t.Errorf("demande de conversion : %+v", in)
+			}
+			var header struct{ Payload struct{ URL string } }
+			if office.Verify(secret, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), &header) != nil || header.Payload.URL != in.URL {
+				t.Error("jeton absent de l'en-tête")
+			}
+			u, _ := url.Parse(in.URL)
+			if out := anon.want(200, "GET", u.RequestURI(), nil); out != "contenu" {
+				t.Errorf("document lu par OnlyOffice : %q", out)
+			}
+			w.Write([]byte(reply))
+		case "/page.png":
+			png.Encode(w, image.NewRGBA(image.Rect(0, 0, 40, 60)))
+		}
+	}))
+	defer ds.Close()
+	newClient, data := setupTest(t, func(s *Server) {
+		s.Office = office.Config{URL: ds.URL, Secret: secret, PublicURL: "http://flowcloud.invalid"}
+	})
+	alice := newClient()
+	anon = newClient()
+	alice.want(204, "POST", "/api/setup", map[string]any{"email": "alice@test.fr", "password": "test-password-123"})
+	root := filepath.Join(data, "files", "alice")
+	os.WriteFile(filepath.Join(root, "a.docx"), []byte("contenu"), 0o640)
+	os.WriteFile(filepath.Join(root, "b.docx"), []byte("contenu"), 0o640)
+
+	// Une panne ne condamne pas la vignette ; ensuite elle vient du cache.
+	alice.want(404, "GET", "/api/spaces/1/thumb?path=a.docx", nil)
+	reply = `{"endConvert":true,"fileUrl":"` + ds.URL + `/page.png"}`
+	alice.want(200, "GET", "/api/spaces/1/thumb?path=a.docx", nil)
+	alice.want(200, "GET", "/api/spaces/1/thumb?path=a.docx", nil)
+	if calls != 2 {
+		t.Errorf("conversions : %d", calls)
+	}
+	// Un document illisible n'est pas redemandé.
+	reply = `{"error":-3}`
+	alice.want(404, "GET", "/api/spaces/1/thumb?path=b.docx", nil)
+	alice.want(404, "GET", "/api/spaces/1/thumb?path=b.docx", nil)
+	if calls != 3 {
+		t.Errorf("conversions : %d", calls)
 	}
 }

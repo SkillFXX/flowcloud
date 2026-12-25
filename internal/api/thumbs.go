@@ -3,7 +3,11 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"strings"
@@ -13,11 +17,18 @@ import (
 
 	"flowcloud/internal/index"
 	"flowcloud/internal/media"
+	"flowcloud/internal/office"
 	"flowcloud/internal/storage"
 )
 
 // Peu de fabrications à la fois : un dossier d'images ne doit pas saturer la machine.
 var thumbSlots = make(chan struct{}, 3)
+
+// Les documents ont leurs propres places : OnlyOffice est plus lent et ne doit pas retarder les images.
+var officeSlots = make(chan struct{}, 2)
+
+var officeThumbs = map[string]bool{"docx": true, "doc": true, "odt": true, "rtf": true, "xlsx": true, "xls": true, "ods": true, "csv": true,
+	"pptx": true, "ppt": true, "odp": true}
 
 func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error {
 	l, err := s.resolve(r, u, r.URL.Query().Get("path"), false)
@@ -29,7 +40,9 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 		return storage.ErrNotFound
 	}
 	video, ok := media.Kind(info.Name())
-	if !ok && !strings.EqualFold(path.Ext(info.Name()), ".pdf") {
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(info.Name()), "."))
+	document := officeThumbs[ext]
+	if !ok && !document && ext != "pdf" {
 		return storage.ErrNotFound
 	}
 	if info.Size() > 200<<20 && !video {
@@ -37,18 +50,36 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 	}
 	dst := index.CacheFile(s.Store, l.Space, storage.Inode(info), info.Size(), info.ModTime().UnixNano())
 	if _, err := os.Stat(dst); err != nil {
+		slots := thumbSlots
+		if document {
+			// Sans OnlyOffice, l'icône suffit ; aucun marqueur, il peut revenir.
+			if on, _, err := s.choices(r.Context()); err != nil || !on || s.officeState() != stateOK {
+				return storage.ErrNotFound
+			}
+			slots = officeSlots
+		}
 		select {
-		case thumbSlots <- struct{}{}:
+		case slots <- struct{}{}:
 		case <-r.Context().Done():
 			return nil
 		}
-		defer func() { <-thumbSlots }()
+		defer func() { <-slots }()
 		if err := os.MkdirAll(s.Store.CacheDir(l.Space), 0o750); err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if err := media.Thumbnail(ctx, l.Full, video, dst); err != nil {
+		src := l.Full
+		if document {
+			if src, err = s.officeImage(ctx, l, info, ext); errors.Is(err, office.ErrDocument) {
+				src = "" // illisible : marqueur ci-dessous
+			} else if err != nil {
+				log.Printf("vignette de %q : %v", l.Path, err)
+				return storage.ErrNotFound
+			}
+			defer os.Remove(src)
+		}
+		if src == "" || media.Thumbnail(ctx, src, video, dst) != nil {
 			// Fichier illisible : un marqueur vide évite de réessayer à chaque affichage.
 			if err := os.WriteFile(dst, nil, 0o640); err != nil {
 				return err
@@ -67,6 +98,27 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil
+}
+
+// officeImage demande à OnlyOffice l'image de la première page, dans un fichier temporaire à supprimer.
+func (s *Server) officeImage(ctx context.Context, l location, info os.FileInfo, ext string) (string, error) {
+	token, err := office.Sign(s.fileSecret(), map[string]any{"space": l.Space, "path": l.Path, "inode": storage.Inode(info),
+		"exp": time.Now().Add(5 * time.Minute).Unix()})
+	if err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(s.Store.UploadDir(), "thumb-*.png")
+	if err != nil {
+		return "", err
+	}
+	defer tmp.Close()
+	source := strings.TrimRight(s.Office.PublicURL, "/") + "/api/onlyoffice/file?t=" + url.QueryEscape(token)
+	key := fmt.Sprintf("v%d-%d-%d-%d", l.Space, storage.Inode(info), info.Size(), info.ModTime().UnixNano())
+	if err := s.Office.FirstPage(ctx, source, ext, key, tmp); err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
 }
 
 func (s *Server) diskUsage(w http.ResponseWriter, r *http.Request, u user) error {

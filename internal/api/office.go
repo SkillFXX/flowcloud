@@ -164,11 +164,24 @@ func (s *Server) current(d doc) (string, bool) {
 
 // officeFile sert le document à OnlyOffice, qui n'a pas de session utilisateur.
 func (s *Server) officeFile(w http.ResponseWriter, r *http.Request) error {
-	var claims struct{ Key string }
+	var claims struct {
+		Key string
+		// Sans clé d'édition : un fichier précis, à lire pour en faire la vignette.
+		Space int64
+		Path  string
+		Inode int64
+	}
 	if !s.Office.Enabled() || office.Verify(s.fileSecret(), r.URL.Query().Get("t"), &claims) != nil {
 		return errForbidden
 	}
-	d, err := s.doc(r, claims.Key)
+	var d doc
+	var err error
+	if claims.Key != "" {
+		d, err = s.doc(r, claims.Key)
+	} else {
+		d = doc{space: claims.Space, path: claims.Path, inode: claims.Inode}
+		err = s.DB.QueryRow(r.Context(), `SELECT dir FROM spaces WHERE id = $1`, d.space).Scan(&d.dir)
+	}
 	if err != nil {
 		return err
 	}

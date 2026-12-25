@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/storage"
 )
@@ -215,6 +218,32 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 		}
 	}
 	return writeJSON(w, http.StatusOK, out)
+}
+
+// searchPage donne la page d'un PDF qui répond le mieux à une recherche (0 : inconnue).
+func (s *Server) searchPage(w http.ResponseWriter, r *http.Request, u user) error {
+	l, err := s.resolve(r, u, r.URL.Query().Get("path"), false)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query().Get("q")
+	if len(q) > 200 || strings.ContainsRune(q, 0) {
+		return errBadInput
+	}
+	// Les mots peuvent être sur des pages différentes : la page qui les a tous d'abord, sinon la meilleure.
+	any := strings.ReplaceAll(prefixQuery(q), "&", "|")
+	page := 0
+	err = s.DB.QueryRow(r.Context(), `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $3) || to_tsquery('fc_fr', $4) AS whole,
+			websearch_to_tsquery('fc_fr', $3) || to_tsquery('fc_fr', $5) AS loose),
+		pages AS (SELECT n, to_tsvector('fc_fr', text) AS v FROM index_files,
+			regexp_split_to_table(content, E'\f') WITH ORDINALITY AS p(text, n)
+			WHERE space_id = $1 AND path = $2 AND position(E'\f' in content) > 0)
+		SELECT n FROM pages, q WHERE v @@ loose ORDER BY v @@ whole DESC, ts_rank(v, loose) DESC, n LIMIT 1`,
+		l.Space, l.Path, q, prefixQuery(q), any).Scan(&page)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]int{"page": page})
 }
 
 // searchStatus compte les fichiers des espaces de l'utilisateur encore à analyser.

@@ -100,7 +100,8 @@ export const fileUrl = (space, path, name = path) =>
 	`/edit?space=${space}&path=${encodeURIComponent(path)}&name=${encodeURIComponent(name.split('/').pop())}`;
 
 // Les fichiers s'ouvrent dans la même fenêtre ; la flèche de l'en-tête ramène à la vue précédente.
-export const openFile = (space, path, name) => goto(fileUrl(space, path, name));
+// find : ce que l'on cherchait, pour ouvrir un PDF à la bonne page.
+export const openFile = (space, path, name, find) => goto(fileUrl(space, path, name) + (find ? `&find=${encodeURIComponent(find)}` : ''));
 
 // Récents et favoris : sans « starred », le fichier vient d'être ouvert.
 export const markOpened = (space, path) => api('PUT', `/spaces/${space}/mark`, { path }).catch(() => {});

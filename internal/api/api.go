@@ -129,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/storage/details", s.storageDetails)
 	auth("GET /api/storage/duplicates", s.getDuplicates)
 	auth("POST /api/storage/duplicates", s.startDuplicates)
+	auth("GET /api/spaces/{space}/page", s.searchPage)
 	auth("PUT /api/spaces/{space}/mark", s.setMark)
 	auth("GET /api/recent", s.recent)
 	auth("GET /api/favorites", s.favorites)

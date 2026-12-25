@@ -67,7 +67,7 @@
 
 	function open(r) {
 		if (r.dir) goTo(r, r.path);
-		else openFile(r.space, r.path, r.name);
+		else openFile(r.space, r.path, r.name, r.snippet && q);
 	}
 
 </script>

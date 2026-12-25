@@ -417,7 +417,12 @@ func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (
 		pipe.CloseWithError(err)
 	}()
 	defer body.Close()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, x.Tika+"/tika/config/text", body)
+	// Seul le HTML distingue les pages d'un PDF.
+	pdf, format := strings.EqualFold(path.Ext(full), ".pdf"), "text"
+	if pdf {
+		format = "html"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, x.Tika+"/tika/config/"+format, body)
 	if err != nil {
 		return "", err
 	}
@@ -436,6 +441,9 @@ func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (
 	if res.StatusCode == http.StatusUnprocessableEntity && settings.OCR && strings.EqualFold(path.Ext(full), ".gif") {
 		settings.OCR = false
 		return x.extract(ctx, full, settings)
+	}
+	if pdf && res.StatusCode == http.StatusOK {
+		return pagesText(res.Body)
 	}
 	return readText(res)
 }
@@ -476,6 +484,5 @@ func readText(res *http.Response) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// PostgreSQL refuse l'octet nul et l'UTF-8 invalide (coupure au milieu d'un caractère).
-	return strings.ReplaceAll(strings.ToValidUTF8(string(b), ""), "\x00", ""), nil
+	return cleanText(string(b)), nil
 }

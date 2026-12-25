@@ -70,6 +70,20 @@ func TestSearch(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Errorf("analyses : %d", calls.Load())
 	}
+	// PDF : la page qui répond le mieux, pour qui a accès au fichier.
+	os.WriteFile(filepath.Join(root, "p.pdf"), []byte(`<body><div class="page">Sommaire : chaudière</div><div class="page">Contrat de la chaudière</div></body>`), 0o640)
+	scan()
+	for q, page := range map[string]string{"contrat+chaudiere": "2", "sommaire": "1", "contrat+sommaire": "", "absent": "0", "%22contrat+de%22": "2"} {
+		out := alice.want(200, "GET", "/api/spaces/1/page?path=p.pdf&q="+q, nil)
+		if page != "" && strings.TrimSpace(out) != `{"page":`+page+`}` {
+			t.Errorf("page pour %s : %s", q, out)
+		}
+	}
+	bob.want(404, "GET", "/api/spaces/1/page?path=p.pdf&q=contrat", nil)
+	os.Remove(filepath.Join(root, "p.pdf"))
+	scan()
+	calls.Add(-1)
+
 	// Sans accents, au pluriel, et par morceau de nom.
 	if got := find(alice, "electricites"); len(got) != 2 || !strings.Contains(got[0].Snippet, "\x01") {
 		t.Errorf("recherche dans le contenu : %+v", got)

@@ -15,6 +15,9 @@
 	const path = q.get('path') ?? '';
 	const name = q.get('name') || path.split('/').pop();
 
+	const find = q.get('find');
+	let anchor = $state(''); // page d'un PDF
+
 	const office = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i.test(name);
 	const image = /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);
 	const video = /\.(mp4|webm|m4v|mov)$/i.test(name);
@@ -24,7 +27,7 @@
 	const MAX_TEXT = 2 * 1024 * 1024;
 
 	// Les autres fichiers sont essayés comme du texte : un contenu binaire ou trop gros n'a pas d'aperçu.
-	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? 'frame' : drawing ? 'wait' : 'probe');
+	let kind = $state(office ? 'office' : image ? 'image' : video ? 'video' : audio ? 'audio' : framed ? (find ? 'wait' : 'frame') : drawing ? 'wait' : 'probe');
 	let text = $state('');
 	let readOnly = $state(true);
 	let dirty = $state(false);
@@ -91,6 +94,10 @@
 		let editor;
 		let left = false;
 		if (kind === 'probe') probe();
+		if (framed && find)
+			api('GET', `/spaces/${encodeURIComponent(space)}/page?${new URLSearchParams({ path, q: find })}`)
+				.then((found) => found.page && (anchor = `#page=${found.page}&search=${encodeURIComponent(find)}`), () => {})
+				.then(() => (kind = 'frame'));
 		// Un dessin s'ouvre dans Excalidraw si le module est actif, sinon comme du texte.
 		if (drawing) api('GET', '/status').then((st) => probe(st.draw));
 		if (office) {
@@ -141,7 +148,7 @@
 		{:else if kind === 'draw'}
 			<Drawing {space} {path} {readOnly} {text} onchange={(d) => (dirty = d)} />
 		{:else if kind === 'frame'}
-			<iframe src={contentUrl(space, path)} title={name}></iframe>
+			<iframe src={contentUrl(space, path) + anchor} title={name}></iframe>
 		{:else}
 			<div class="none">
 				<FileIcon {name} size={56} />

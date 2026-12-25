@@ -13,7 +13,6 @@ import (
 	"log"
 	"math"
 	"net/http"
-	"os"
 	"path"
 	"sort"
 	"strings"
@@ -21,8 +20,6 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
-
-	"flowcloud/internal/storage"
 )
 
 const (
@@ -311,18 +308,10 @@ func (s *Server) searchMeaning(ctx context.Context, q string, scopes []scope, ki
 			FROM index_files WHERE space_id = $1 AND path = $2`, sc.space, h.path, h.start).Scan(&inode, &snippet, &page); err != nil {
 			continue // disparu entre-temps
 		}
-		// Comme pour l'autre recherche : rien d'un élément disparu ou remplacé.
-		full, err := storage.Resolve(sc.root, h.path)
-		if err != nil {
-			continue
+		if res, ok := sc.result(h.path, inode); ok {
+			res.Snippet, res.Page = strings.Join(strings.Fields(snippet), " ")+" …", page
+			out = append(out, res)
 		}
-		info, err := os.Lstat(full)
-		if err != nil || storage.Inode(info) != inode {
-			continue
-		}
-		rel, _ := sc.within(sc.space, h.path)
-		out = append(out, result{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(h.path),
-			Snippet: strings.Join(strings.Fields(snippet), " ") + " …", Page: page})
 	}
 	return out, nil
 }

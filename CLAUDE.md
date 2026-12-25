@@ -40,7 +40,10 @@ identifiants de code en anglais.
 - Roboto (interface), Outfit (marque et titres), icônes Lucide, couleurs dans `web/src/app.css`.
   Logo : `web/static/favicon.svg`. Pas d'émojis comme icônes.
 - Barre latérale : « Mes fichiers », « Récents », « Favoris » (`marks`) et les dossiers épinglés, puis les partages et la corbeille.
-- La roue dentée ouvre « Paramètres » (mon compte ; administration en second onglet).
+- La roue dentée ouvre « Paramètres » (mon compte). L'administration est une page à part (`view=admin`, barre latérale) :
+  vue d'ensemble, puis des rubriques groupées (Personnes, Fonctions, Système). `Admin.svelte` tient tous les réglages et la barre
+  « Modifications non enregistrées » ; `AdminSettings.svelte` affiche une rubrique ; un module = un `ModuleCard` (interrupteur, état, réglages).
+  Tout nouveau réglage va dans la rubrique de sa fonction, sans phrase d'aide.
 - Partage : une barre de recherche (personne ou groupe), la liste des accès avec « Lire » ou
   « Modifier », et le lien public à part. L'e-mail sert à se connecter et peut changer (mot de passe exigé) ;
   `users.username` est un identifiant interne définitif, tiré de l'adresse, qui nomme les dossiers
@@ -53,15 +56,18 @@ identifiants de code en anglais.
 - Raccourcis de l'explorateur : Ctrl+A, Ctrl+C/X/V (copier-coller entre dossiers, espaces et partages ;
   couper = déplacer, dans un même espace), Suppr, F2, Entrée, Échap ; Ctrl+F ou « / » : recherche.
   Sélection à la souris par zone. Copies et extractions passent par la liste en bas à droite.
+- Recherche (`search.go`) : un seul classement pour tous les espaces (nom exact, début du nom, nom, mots partagés entre le nom et son
+  dossier, contenu). Le contenu d'un dossier ne sort pas parce que le dossier porte le mot cherché (filtre « Dossier » pour cela).
+  Sans résultat : noms proches (`pg_trgm`), signalés par `near`.
 - La recherche peut se limiter au dossier affiché et ses sous-dossiers (`in`, `inpath`).
 - La carte « Stockage » ouvre le détail (`usage.go`) : par type, plus gros fichiers, doublons (recherche lancée à la demande).
 - Stockage affiché : ce que la personne occupe, sur ce qu'elle occupe plus l'espace libre du disque
   (ou son quota).
 
 ## Modules facultatifs
-- Édition (OnlyOffice) et contenu/OCR (Tika) s'activent à chaud dans Administration → Maintenance
-  → Modules (`settings.office/content`). Un module activé dont le service manque ou ne répond pas est
-  « indisponible » (affiché ainsi dans l'administration, caché ailleurs). Désactiver ne supprime rien.
+- Édition (OnlyOffice) et contenu/OCR (Tika) s'activent à chaud dans Administration
+  → Fonctions (`settings.office/content`). Un module activé dont le service manque ou ne répond pas est
+  indisponible (« Non installé », « À configurer » ou « Ne répond pas » dans l'administration, caché ailleurs). Désactiver ne supprime rien.
 - FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. OnlyOffice et Tika sont aussi des
   profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
 - Turnstile (connexion) : clés dans `settings` (la clé secrète ne sort jamais du serveur), vérifié dans `login`
@@ -117,7 +123,7 @@ identifiants de code en anglais.
 - Les messages d'erreur du serveur (Go) restent en français pour le moment.
 
 ## Traitements et mises à jour
-- Les réglages de traitement, OCR compris, sont à chaud dans la table `settings` (administration → Maintenance), pas dans `.env`.
+- Les réglages de traitement, OCR compris, sont à chaud dans la table `settings` (administration), pas dans `.env`.
   Tika les reçoit à chaque requête (`allowPerRequestConfig`, Tika non exposé) ; `numClients: 2`.
 - Mise à jour : comparaison du commit installé avec `main` sur GitHub ; `update.sh`. Pas de bouton
   qui reconstruit (il faudrait donner le socket Docker à l'application).

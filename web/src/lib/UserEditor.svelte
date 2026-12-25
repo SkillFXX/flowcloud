@@ -7,7 +7,7 @@
 	const GB = 1024 ** 3;
 	let { account, self, onclose, onchange } = $props();
 	// svelte-ignore state_referenced_locally
-	let form = $state({ name: account.name, email: account.email, quota: account.quota ? +(account.quota / GB).toFixed(2) : null, password: '' });
+	let form = $state({ name: account.name, email: account.email, quota: account.quota ? +(account.quota / GB).toFixed(2) : null, password: '', admin: account.admin });
 	let error = $state('');
 
 	async function run(action) {
@@ -24,6 +24,7 @@
 		event.preventDefault();
 		run(async () => {
 			await api('PUT', `/users/${account.id}/profile`, { name: form.name, email: form.email, quota: Math.round((form.quota || 0) * GB) });
+			if (form.admin !== account.admin) await api('PUT', `/users/${account.id}`, { admin: form.admin });
 			if (form.password) await api('PUT', `/users/${account.id}`, { password: form.password });
 		});
 	}
@@ -39,6 +40,7 @@
 		</label>
 		{#if !self}
 			<label>{t('settings.new_password')}<input type="password" minlength="10" autocomplete="new-password" placeholder={t('admin.unchanged')} bind:value={form.password} /></label>
+			<label class="check"><input type="checkbox" role="switch" bind:checked={form.admin} /> {t('admin.administrator')}</label>
 		{/if}
 		<button class="primary">{t('editor.save')}</button>
 		{#if !self}
@@ -64,6 +66,11 @@
 	}
 	label {
 		font-weight: 500;
+	}
+	.check {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.7rem;
 	}
 	span {
 		font-weight: 400;

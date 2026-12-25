@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS docs (
 
 -- Recherche : insensible aux accents, racines françaises.
 CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE EXTENSION IF NOT EXISTS pg_trgm; -- noms proches, quand rien ne correspond exactement
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_ts_config WHERE cfgname = 'fc_fr') THEN
         CREATE TEXT SEARCH CONFIGURATION fc_fr (COPY = french);

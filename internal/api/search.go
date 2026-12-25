@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,12 @@ type result struct {
 	// Snippet entoure les mots trouvés par les caractères U+0001 et U+0002.
 	Snippet string `json:"snippet"`
 	Page    int    `json:"page,omitempty"` // PDF : page du passage (recherche par le sens)
+	// Near : le nom ressemble seulement à ce qui est cherché.
+	Near     bool      `json:"near,omitempty"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	score    float64
+	full     string
 }
 
 // scope : une portion d'espace que l'utilisateur a le droit de voir.
@@ -102,38 +110,58 @@ var fileTypes = map[string][]string{
 	"archive":  {"zip", "tar", "gz", "7z", "rar", "bz2", "xz"},
 }
 
+// maxResults : au-delà, mieux vaut préciser la recherche.
+const maxResults = 100
+
 // searchQuery assemble la requête selon les filtres : champs interrogés (name, folder, content),
 // catégorie de fichier, dates de modification. Les paramètres sont toujours liés, jamais collés.
+// Sans champs choisis : le nom et le contenu, les mots pouvant aussi se partager entre le nom et son
+// dossier (« photos plage »). Le contenu entier d'un dossier qui porte le nom cherché n'est pas listé.
 func searchQuery(fields map[string]bool) string {
-	var match []string
-	if fields["name"] {
-		match = append(match, `unaccent(lower(regexp_replace(path, '^.*/', ''))) LIKE unaccent(lower($3))`)
+	inName, mixed, inFolder, inContent := `n LIKE ALL(words)`, `false`, `false`, `false`
+	if len(fields) == 0 {
+		mixed = `(n LIKE ANY(words) AND d || '/' || n LIKE ALL(words))`
+		inContent = `tsv @@ query`
+	} else {
+		if fields["folder"] {
+			// Le dossier qui contient l'élément, ou l'élément lui-même s'il est un dossier.
+			inFolder = `(d LIKE ALL(words) OR (is_dir AND n LIKE ALL(words)))`
+		}
+		if !fields["name"] {
+			inName = `false`
+		}
+		if fields["content"] {
+			inContent = `tsv @@ query`
+		}
 	}
-	if fields["folder"] {
-		// Le dossier qui contient l'élément, ou l'élément lui-même s'il est un dossier.
-		match = append(match, `(position('/' in path) > 0 AND unaccent(lower(regexp_replace(path, '/[^/]*$', ''))) LIKE unaccent(lower($3)))`,
-			`(is_dir AND unaccent(lower(regexp_replace(path, '^.*/', ''))) LIKE unaccent(lower($3)))`)
-	}
-	if fields["content"] {
-		match = append(match, `tsv @@ query`)
-	}
-	snippet := `''`
-	if fields["content"] {
-		snippet = `CASE WHEN content <> '' AND tsv @@ query THEN ts_headline('fc_fr', left(content, 100000), query,
-			E'StartSel=\x01, StopSel=\x02, MaxFragments=2, MaxWords=18, MinWords=8, FragmentDelimiter=" … "')
-		ELSE '' END`
-	}
-	return `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query)
-	SELECT path, is_dir, inode, ` + snippet + `
-	FROM index_files, q
-	WHERE space_id = $1 AND ($2 = '' OR path = $2 OR starts_with(path, $2 || '/'))
-		AND (` + strings.Join(match, " OR ") + `)
-		AND ($6::text = '' OR ($6 = 'folder' AND is_dir)
-			OR (NOT is_dir AND lower(substring(path from '\.([^./]*)$')) = ANY($7::text[])))
-		-- Les dossiers n'ont pas de date fiable : un filtre de date ne garde que des fichiers.
-		AND (($8::bigint = 0 AND $9::bigint = 0) OR (NOT is_dir AND ($8 = 0 OR mtime >= $8) AND ($9 = 0 OR mtime < $9)))
-	ORDER BY ts_rank(tsv, query) DESC, path LIMIT 50`
+	return `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query,
+			unaccent(lower($4)) AS whole, (SELECT array_agg(unaccent(lower(w))) FROM unnest($3::text[]) w) AS words),
+		items AS (SELECT path, is_dir, inode, mtime, content, tsv, unaccent(lower(regexp_replace(path, '^.*/', ''))) AS n,
+			CASE WHEN position('/' in path) > 0 THEN unaccent(lower(regexp_replace(path, '/[^/]*$', ''))) ELSE '' END AS d
+			FROM index_files WHERE space_id = $1 AND ($2 = '' OR path = $2 OR starts_with(path, $2 || '/'))
+			AND ($6::text = '' OR ($6 = 'folder' AND is_dir)
+				OR (NOT is_dir AND lower(substring(path from '\.([^./]*)$')) = ANY($7::text[])))
+			-- Les dossiers n'ont pas de date fiable : un filtre de date ne garde que des fichiers.
+			AND (($8::bigint = 0 AND $9::bigint = 0) OR (NOT is_dir AND ($8 = 0 OR mtime >= $8) AND ($9 = 0 OR mtime < $9)))),
+		best AS (SELECT path, is_dir, inode, content, tsv, mtime, (CASE
+				WHEN ` + inName + ` AND (n = whole OR regexp_replace(n, '\.[^.]*$', '') = whole) THEN 100
+				WHEN ` + inName + ` AND starts_with(n, whole) THEN 70
+				WHEN ` + inName + ` THEN 50
+				WHEN ` + mixed + ` THEN 35
+				ELSE 0 END + 30 * ts_rank(tsv, query, 32))::float8 AS score
+			FROM items, q WHERE ` + inName + ` OR ` + mixed + ` OR ` + inFolder + ` OR ` + inContent + `
+			ORDER BY score DESC, mtime DESC, path LIMIT ` + strconv.Itoa(maxResults) + `)
+	SELECT path, is_dir, inode, score, CASE WHEN ` + strconv.FormatBool(inContent != "false") + ` AND content <> '' AND tsv @@ query
+		THEN ts_headline('fc_fr', left(content, 100000), query,
+			E'StartSel=\x01, StopSel=\x02, MaxFragments=2, MaxWords=18, MinWords=8, FragmentDelimiter=" … "') ELSE '' END
+	FROM best, q ORDER BY score DESC, mtime DESC, path`
 }
+
+// nearQuery cherche les noms qui ressemblent à la recherche, malgré une faute de frappe.
+const nearQuery = `SELECT path, is_dir, inode, score::float8, '' FROM (
+		SELECT path, is_dir, inode, word_similarity(unaccent(lower($3)), unaccent(lower(regexp_replace(path, '^.*/', '')))) AS score
+		FROM index_files WHERE space_id = $1 AND ($2 = '' OR path = $2 OR starts_with(path, $2 || '/'))) x
+	WHERE score >= 0.45 ORDER BY score DESC, path LIMIT 10`
 
 // day lit une date AAAA-MM-JJ (heure du serveur) ; zéro si absente ou invalide.
 func day(v string, plus int) int64 {
@@ -156,17 +184,19 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 			fields[f] = true
 		}
 	}
-	if len(fields) == 0 {
-		fields = map[string]bool{"name": true, "folder": true, "content": true}
-	}
 	kind := r.URL.Query().Get("type")
 	exts := fileTypes[kind]
 	if _, known := fileTypes[kind]; !known && kind != "folder" {
 		kind = ""
 	}
 	after, before := day(r.URL.Query().Get("after"), 0), day(r.URL.Query().Get("before"), 1)
-	sqlText := searchQuery(fields)
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
+	words := []string{}
+	for _, word := range strings.Fields(strings.ReplaceAll(q, `"`, " ")) {
+		words = append(words, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(word)+"%")
+	}
+	if len(words) == 0 {
+		return writeJSON(w, http.StatusOK, out)
+	}
 	scopes, err := s.scopes(r.Context(), u.ID)
 	if err != nil {
 		return err
@@ -200,38 +230,74 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 		return writeJSON(w, http.StatusOK, found)
 	}
 	for _, sc := range kept {
-		rows, err := s.DB.Query(r.Context(), sqlText, sc.space, sc.from, like, q, prefixQuery(q), kind, exts, after, before)
+		found, err := s.collect(r.Context(), sc, searchQuery(fields), sc.space, sc.from, words, q, prefixQuery(q), kind, exts, after, before)
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
-			var p, snippet string
-			var dir bool
-			var inode int64
-			if err := rows.Scan(&p, &dir, &inode, &snippet); err != nil {
-				rows.Close()
+		out = append(out, found...)
+	}
+	// Rien : des noms proches, si aucun filtre n'explique l'absence de résultat.
+	if len(out) == 0 && (len(fields) == 0 || fields["name"]) && kind == "" && after == 0 && before == 0 {
+		for _, sc := range kept {
+			found, err := s.collect(r.Context(), sc, nearQuery, sc.space, sc.from, q)
+			if err != nil {
 				return err
 			}
-			// L'index peut avoir du retard : ne rien montrer d'un élément disparu ou remplacé.
-			full, err := storage.Resolve(sc.root, p)
-			if err != nil {
-				continue
+			for i := range found {
+				found[i].Near = true
 			}
-			info, err := os.Lstat(full)
-			if err != nil || storage.Inode(info) != inode {
-				continue
-			}
-			rel := p
-			if sc.prefix != "" {
-				rel = strings.TrimPrefix(strings.TrimPrefix(p, sc.prefix), "/")
-			}
-			out = append(out, result{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(p), Dir: dir, Snippet: snippet})
-		}
-		if err := rows.Err(); err != nil {
-			return err
+			out = append(out, found...)
 		}
 	}
-	return writeJSON(w, http.StatusOK, out)
+	// Le meilleur d'abord, qu'il vienne de ses fichiers ou d'un partage. Un élément reçu par deux partages ne
+	// compte qu'une fois.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].score > out[j].score })
+	seen := map[string]bool{}
+	out = slices.DeleteFunc(out, func(r result) bool {
+		known := seen[r.full]
+		seen[r.full] = true
+		return known
+	})
+	return writeJSON(w, http.StatusOK, out[:min(len(out), maxResults)])
+}
+
+// collect exécute une recherche dans une portion d'espace et revérifie chaque résultat sur le disque.
+func (s *Server) collect(ctx context.Context, sc scope, query string, args ...any) ([]result, error) {
+	rows, err := s.DB.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []result
+	for rows.Next() {
+		var p, snippet string
+		var dir bool
+		var inode int64
+		var score float64
+		if err := rows.Scan(&p, &dir, &inode, &score, &snippet); err != nil {
+			return nil, err
+		}
+		if res, ok := sc.result(p, inode); ok {
+			res.Snippet, res.score = snippet, score
+			out = append(out, res)
+		}
+	}
+	return out, rows.Err()
+}
+
+// result décrit un élément trouvé ; faux s'il a disparu ou été remplacé, car l'index peut avoir du retard.
+func (sc scope) result(p string, inode int64) (result, bool) {
+	full, err := storage.Resolve(sc.root, p)
+	if err != nil {
+		return result{}, false
+	}
+	info, err := os.Lstat(full)
+	if err != nil || storage.Inode(info) != inode {
+		return result{}, false
+	}
+	rel, _ := sc.within(sc.space, p)
+	return result{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(p), Dir: info.IsDir(),
+		Size: info.Size(), Modified: info.ModTime(), full: full}, true
 }
 
 // searchPage donne la page d'un PDF qui répond le mieux à une recherche (0 : inconnue).

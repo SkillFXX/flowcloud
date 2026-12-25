@@ -1,11 +1,10 @@
 <script>
-	import { User, SlidersHorizontal, Lock, ShieldCheck, Pencil, Trash2 } from '@lucide/svelte';
+	import { User, SlidersHorizontal, Lock, Pencil, Trash2 } from '@lucide/svelte';
 	import { api, features, formatDate, formatSize } from './api.js';
 	import { loadPeople } from './people.svelte.js';
 	import { theme, chooseTheme } from './theme.svelte.js';
 	import { t, i18n, languages, setLocale } from './i18n.svelte.js';
 	import Avatar from './Avatar.svelte';
-	import Admin from './Admin.svelte';
 
 	let { user, tab, navigate, onchange } = $props();
 	let profile = $state(null);
@@ -20,9 +19,8 @@
 		[
 			{ id: '', label: t('settings.profile'), icon: User },
 			{ id: 'preferences', label: t('settings.preferences'), icon: SlidersHorizontal },
-			{ id: 'security', label: t('settings.security'), icon: Lock },
-			user.admin && { id: 'admin', label: t('settings.admin'), icon: ShieldCheck }
-		].filter(Boolean)
+			{ id: 'security', label: t('settings.security'), icon: Lock }
+		]
 	);
 	const current = $derived(tabs.some((x) => x.id === tab) ? tab : '');
 
@@ -128,9 +126,7 @@
 </nav>
 {#if message.text}<p class={{ error: message.error }} role="status">{message.text}</p>{/if}
 
-{#if current === 'admin'}
-	<Admin me={user.username} {onchange} />
-{:else if current === 'preferences'}
+{#if current === 'preferences'}
 	<div class="column">
 		<fieldset>
 			<legend>{t('settings.theme')}</legend>

@@ -12,6 +12,7 @@
 	--on-accent: #0b1f33;
 	--accent-soft: #2e3f4d;
 	--danger: #f48b82;
+	--ok: #7fd1a0;
 	--radius: 12px;
 	color-scheme: dark;
 	font-family: 'Roboto Variable', system-ui, sans-serif;
@@ -29,6 +30,7 @@
 	--on-accent: #ffffff;
 	--accent-soft: #dcebfb;
 	--danger: #c5352c;
+	--ok: #1c7c46;
 	color-scheme: light;
 }
 * {
@@ -131,6 +133,57 @@ input[type='checkbox'] {
 	width: 1.05rem;
 	height: 1.05rem;
 	accent-color: var(--accent);
+}
+/* Interrupteur : une case à cocher qui active ou coupe une fonction. */
+input[type='checkbox'][role='switch'] {
+	appearance: none;
+	flex: none;
+	position: relative;
+	width: 2.4rem;
+	height: 1.35rem;
+	margin: 0;
+	border-radius: 999px;
+	background: var(--muted);
+	cursor: pointer;
+	transition: background 0.15s;
+}
+input[type='checkbox'][role='switch']::before {
+	content: '';
+	position: absolute;
+	top: 0.175rem;
+	left: 0.175rem;
+	width: 1rem;
+	height: 1rem;
+	border-radius: 999px;
+	background: var(--panel);
+	transition: translate 0.15s;
+}
+input[type='checkbox'][role='switch']:checked {
+	background: var(--accent);
+}
+input[type='checkbox'][role='switch']:checked::before {
+	translate: 1.05rem 0;
+}
+.badge {
+	flex: none;
+	font-size: 0.8rem;
+	font-weight: 400;
+	padding: 0.1rem 0.6rem;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+}
+.badge.on {
+	border-color: var(--ok);
+	color: var(--ok);
+}
+.badge.bad {
+	border-color: var(--danger);
+	color: var(--danger);
+}
+/* L'attribut l'emporte sur le « display » des boutons. */
+[hidden] {
+	display: none !important;
 }
 .error {
 	color: var(--danger);

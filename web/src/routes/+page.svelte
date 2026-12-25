@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import {
 		HardDrive, LogOut, Menu as MenuIcon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Trash2,
-		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Clock, Star
+		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Clock, Star, ShieldCheck
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { busy, primary } from '#lib/keys.js';
@@ -16,6 +16,7 @@
 	import Menu from '#lib/Menu.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
+	import Admin from '#lib/Admin.svelte';
 	import Settings from '#lib/Settings.svelte';
 	import { display, loadPeople } from '#lib/people.svelte.js';
 	import { applyTheme } from '#lib/theme.svelte.js';
@@ -108,6 +109,8 @@
 		goto(`?${q}`);
 	}
 
+	// L'administration a été un onglet des paramètres : les anciens liens y mènent toujours.
+	const isAdmin = $derived(!!status?.user?.admin && (view === 'admin' || (view === 'settings' && params.get('tab') === 'admin')));
 	const isShare = (id) => id.startsWith('p');
 	const openPin = (p) => navigate({ view: isShare(p.space) ? 'shared' : 'files', space: p.space, path: p.path });
 	// Épingle correspondant au dossier affiché.
@@ -177,6 +180,7 @@
 					<div class="group"></div>
 					{@render link(view === 'trash', Trash2, t('common.trash'), () => navigate({ view: 'trash' }))}
 				{/if}
+				{#if status.user.admin}{@render link(isAdmin, ShieldCheck, t('settings.admin'), () => navigate({ view: 'admin' }))}{/if}
 			</nav>
 			{#if disk}
 				<button class={{ card: true, storage: true, active: view === 'storage' }} onclick={() => navigate({ view: 'storage' })}>
@@ -234,6 +238,8 @@
 			<main>
 				{#if view === 'search' && q}
 					<div class="panel"><Search {q} {navigate} scope={searchedIn ? { space: searchedIn, path: params.get('inpath') || '' } : null} /></div>
+				{:else if isAdmin}
+					<div class="panel"><Admin me={status.user.username} tab={view === 'admin' ? params.get('tab') || '' : ''} {navigate} onchange={load} /></div>
 				{:else if view === 'settings'}
 					<div class="panel"><Settings user={status.user} tab={params.get('tab')} {navigate} onchange={load} /></div>
 				{:else if view === 'shares'}

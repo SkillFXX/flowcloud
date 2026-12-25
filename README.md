@@ -65,7 +65,7 @@ WebSockets (« Websockets Support » dans Nginx Proxy Manager) ; sans elles, cha
 
 Cette page contient aussi la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et des modules facultatifs : l'édition des documents
 (OnlyOffice), la recherche dans le contenu avec OCR (Tika), les dessins, l'IA, les notifications par e-mail et l'accès WebDAV. L'administrateur les active ou les désactive dans
-**Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
+**Administration → Fonctions**, à chaud. Un module dont le service n'est pas installé, pas
 renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
 Désactiver un module ne supprime rien.
 
@@ -100,12 +100,12 @@ Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, 
 
 La corbeille se vide toute seule après 30 jours. Un fichier remplacé ou modifié dans FlowCloud garde ses versions
 précédentes pendant 30 jours (20 au plus par fichier) : menu du fichier → Détails → Versions. Les deux durées se règlent dans
-Administration → Maintenance. Les versions comptent dans le quota, mais les plus anciennes s'effacent d'elles-mêmes si
+Administration → Stockage. Les versions comptent dans le quota, mais les plus anciennes s'effacent d'elles-mêmes si
 la place manque. Une modification faite directement sur le disque ne crée pas de version.
 
 ## WebDAV
 
-Désactivé par défaut. Une fois activé (Administration → Maintenance → Modules), chacun monte ses fichiers
+Désactivé par défaut. Une fois activé (Administration → Connexion et accès), chacun monte ses fichiers
 sur son ordinateur ou son téléphone à l'adresse `https://votre-domaine/dav/` (ou `http://adresse-du-serveur:8090/dav/`) :
 
 - identifiant : l'adresse e-mail du compte ; mot de passe : celui du compte ;
@@ -140,7 +140,7 @@ adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
 ## Processeur et traitements
 
 Les traitements en arrière-plan attendent leur tour dans la base : un redémarrage ne perd rien.
-Tout se règle dans **Paramètres → Administration → Maintenance** : lecture des
+Tout se règle dans **Administration → Recherche** : lecture des
 documents, OCR et ses langues. On y voit aussi la file d'attente.
 
 ## Sauvegarde
@@ -175,7 +175,7 @@ docker compose up -d --build
 ## Mise à jour
 
 Quand une version plus récente est publiée, l'administrateur en est prévenu en bas de la barre
-latérale (désactivable dans Maintenance). Sur le serveur, dans le dossier de FlowCloud :
+latérale (désactivable dans Administration → Mises à jour). Sur le serveur, dans le dossier de FlowCloud :
 
 ```bash
 ./update.sh
@@ -205,7 +205,7 @@ docker compose logs --tail 100 app
 - La recherche ne trouve pas un document : OnlyOffice n'enregistre que quelques secondes après sa
   fermeture ; un fichier déposé à la main sur le disque est détecté en moins de 10 minutes.
 - Un résultat de recherche n'ouvre pas le PDF à la bonne page : il a été analysé par une ancienne version. Dans
-  Maintenance, « Réanalyser tous les documents ».
+  Administration → Recherche, « Réanalyser tous les documents ».
 - Pas de vignette pour les documents bureautiques : vérifier dans les journaux qu'OnlyOffice accepte le secret (erreur -8 : secret différent).
 
 ## Langues

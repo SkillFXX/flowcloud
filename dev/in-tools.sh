@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lance un binaire de test dans le conteneur d'outils (utilisé par « go test -exec »).
+# Runs a test binary in the tools container (used by "go test -exec").
 bin=$1
 shift
 dir=$(dirname "$bin")

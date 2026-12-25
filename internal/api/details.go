@@ -20,7 +20,7 @@ import (
 func (s *Server) record(ctx context.Context, space int64, path string, userID int64, action, detail string) {
 	if _, err := s.DB.Exec(ctx, `INSERT INTO activity (space_id, path, user_id, action, detail)
 		VALUES ($1, $2, nullif($3, 0), $4, $5)`, space, path, userID, action, detail); err != nil {
-		log.Print("historique : ", err)
+		log.Print("history: ", err)
 	}
 	if userID != 0 && (action == "uploaded" || action == "edited" || action == "created") {
 		s.markOpened(ctx, userID, space, path)

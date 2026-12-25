@@ -1,6 +1,6 @@
-"""Crée les comptes et quelques exemples sur une instance d'essai neuve (conteneur flowcloud-demo).
+"""Creates the accounts and a few examples on a fresh test instance (flowcloud-demo container).
 
-Les mots de passe sont générés au hasard et notés dans dev/comptes-essai.local (ignoré par git).
+Passwords are random and written to dev/comptes-essai.local (ignored by git).
 """
 import http.cookiejar
 import json
@@ -24,12 +24,12 @@ def call(method, path, body=None):
 
 
 if call("GET", "/status")["configured"]:
-    print("Instance déjà initialisée, rien à faire.")
+    print("Instance already set up, nothing to do.")
     raise SystemExit
 
 accounts = {"essai": secrets.token_urlsafe(12), "ami": secrets.token_urlsafe(12)}
 with open(NOTES, "w") as f:
-    f.write("# Comptes de l'instance d'essai uniquement\n")
+    f.write("# Accounts of the test instance only\n")
     for name, password in accounts.items():
         f.write(f"{name}  /  {password}\n")
 os.chmod(NOTES, 0o600)
@@ -49,7 +49,7 @@ call("POST", f"/spaces/{mine}/folders", {"path": "Projet asso"})
 call("POST", f"/spaces/{mine}/documents", {"path": "Projet asso/Présentation.pptx"})
 call("POST", f"/spaces/{mine}/shares", {"path": "Projet asso", "group": "Projet asso", "canWrite": True})
 
-# Un « scan » pour la recherche avec OCR, fait avec les outils du conteneur.
+# A "scan" for OCR search, made with the container's tools.
 script = r"""
 set -e
 cd /app/data-demo
@@ -59,4 +59,4 @@ text 'Facture electricite numero 48213' files/essai/Papiers/scan-0001.png white 
 subprocess.run(["docker", "exec", "flowcloud-demo", "sh", "-c", script], check=True)
 time.sleep(1)
 call("POST", "/rescan")
-print("Instance d'essai prête. Comptes dans", NOTES)
+print("Test instance ready. Accounts in", NOTES)

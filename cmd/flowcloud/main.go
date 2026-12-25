@@ -30,19 +30,19 @@ func main() {
 
 	pool, err := db.Open(ctx, url)
 	if err != nil {
-		log.Fatal("base de données : ", err)
+		log.Fatal("database: ", err)
 	}
 	defer pool.Close()
 	store, err := storage.New(cmp.Or(os.Getenv("FLOWCLOUD_DATA"), "data"))
 	if err != nil {
-		log.Fatal("stockage : ", err)
+		log.Fatal("storage: ", err)
 	}
 
 	services, tika, officeInternal := installedServices()
 	indexer := index.New(pool, store, tika)
 	// Avant d'ouvrir le site : les photos des anciennes versions rejoignent « Mes fichiers ».
 	if err := indexer.MoveLibraries(ctx); err != nil {
-		log.Print("reprise des photos : ", err)
+		log.Print("moving photos: ", err)
 	}
 	go indexer.Run(ctx)
 
@@ -51,7 +51,7 @@ func main() {
 		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), InternalURL: officeInternal, Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
 			PublicURL: os.Getenv("FLOWCLOUD_PUBLIC_URL")}}
 	if err := app.ImportOfficeURL(ctx); err != nil {
-		log.Print("adresse d'OnlyOffice : ", err)
+		log.Print("OnlyOffice address: ", err)
 	}
 	go app.Housekeep(ctx)
 	go app.MailLoop(ctx)
@@ -65,7 +65,7 @@ func main() {
 		defer cancel()
 		srv.Shutdown(c)
 	}()
-	log.Printf("FlowCloud sur http://%s", addr)
+	log.Printf("FlowCloud on http://%s", addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

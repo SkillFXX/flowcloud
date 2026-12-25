@@ -1,7 +1,8 @@
 # FlowCloud
 
-Cloud personnel auto-hébergé (famille et amis). Échanges, interface et documentation en français ;
-identifiants de code en anglais.
+Cloud personnel auto-hébergé (famille et amis). Échanges avec l'utilisateur en français. En anglais, pour un public plus large :
+README, CONTRIBUTING, site (`docs/`), scripts, fichiers de configuration, journaux du serveur et identifiants de code. L'interface est
+traduite (`fr.json` de référence). Ce fichier et les commentaires du code existant restent en français.
 
 ## Façon de travailler
 - Commiter au fil du développement (demandé par l'utilisateur).

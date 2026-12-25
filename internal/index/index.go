@@ -75,14 +75,14 @@ func (x *Indexer) Kick() {
 // Run rescanne et analyse jusqu'à l'annulation du contexte.
 func (x *Indexer) Run(ctx context.Context) {
 	if err := x.EnsureDirs(ctx); err != nil {
-		log.Print("dossiers : ", err)
+		log.Print("folders: ", err)
 	}
 	go x.extractLoop(ctx)
 	tick := time.NewTicker(rescanEvery)
 	defer tick.Stop()
 	for {
 		if err := x.Scan(ctx); err != nil && ctx.Err() == nil {
-			log.Print("rescan : ", err)
+			log.Print("rescan: ", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -309,7 +309,7 @@ func (x *Indexer) extractOne(ctx context.Context, key fileKey, settings Settings
 		}
 	}
 	if err != nil {
-		log.Printf("extraction de %q : %v", p, err)
+		log.Printf("text extraction of %q: %v", p, err)
 		status = "error"
 	}
 	// La condition sur l'identité ignore le résultat si le fichier a changé entre-temps.
@@ -318,7 +318,7 @@ func (x *Indexer) extractOne(ctx context.Context, key fileKey, settings Settings
 		space, p, id.inode, id.size, id.mtime, text, status)
 	if err != nil && ctx.Err() == nil {
 		// Texte refusé par la base (trop de mots distincts…) : ne pas boucler dessus.
-		log.Printf("indexation de %q : %v", p, err)
+		log.Printf("indexing %q: %v", p, err)
 		_, err = x.DB.Exec(ctx, `UPDATE index_files SET status = 'error' WHERE space_id = $1 AND path = $2`, space, p)
 	}
 	return err
@@ -434,7 +434,7 @@ func (x *Indexer) extract(ctx context.Context, full string, settings Settings) (
 	defer res.Body.Close()
 	// Tika pas encore relancé avec sa nouvelle configuration : sans les réglages.
 	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusNotFound {
-		log.Print("Tika refuse les réglages : relancez-le pour prendre en compte tika-config.json")
+		log.Print("Tika rejects the settings: restart it so that it reads tika-config.json")
 		return x.extractPlain(ctx, full)
 	}
 	// L'OCR ne sait pas lire les GIF animés : on garde alors ce qui se lit sans lui.

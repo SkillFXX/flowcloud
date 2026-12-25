@@ -1,4 +1,4 @@
-# Image de production : l'interface, le programme, puis les outils des vignettes.
+# Production image: the interface, the program, then the thumbnail tools.
 FROM node:24-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -15,7 +15,7 @@ COPY internal/ internal/
 COPY web/*.go web/
 COPY web/src/locales web/src/locales
 COPY --from=web /src/web/build web/build
-# Le commit installé et sa date, pour afficher la version et signaler les mises à jour (vide si le code ne vient pas de git).
+# The installed commit and its date, to show the version and announce updates (empty if the code does not come from git).
 RUN --mount=type=bind,target=/context \
     revision=$(git -c safe.directory=/context -C /context rev-parse HEAD 2>/dev/null || true) \
     && released=$(git -c safe.directory=/context -C /context log -1 --format=%cI 2>/dev/null || true) \

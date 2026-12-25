@@ -1,4 +1,4 @@
-# Outils dont FlowCloud a besoin ; le binaire Go est construit sur la machine et monté.
+# Tools FlowCloud needs; the Go binary is built on the host and mounted.
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates tzdata ffmpeg libvips-tools libheif-plugin-libde265 \

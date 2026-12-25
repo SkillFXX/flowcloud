@@ -30,7 +30,7 @@ func (s *Server) overwrite(ctx context.Context, author int64, l location, tmp st
 	}
 	id, err := s.newVersion(ctx, author, l, old, auto)
 	if err != nil {
-		log.Print("version : ", err)
+		log.Print("version: ", err)
 	}
 	kept, err := s.Store.Overwrite(tmp, l.Full, id)
 	if id != 0 && (!kept || err != nil) {
@@ -50,7 +50,7 @@ func (s *Server) overwrite(ctx context.Context, author int64, l location, tmp st
 	s.record(ctx, l.Space, l.Path, author, "edited", "")
 	if kept {
 		if err := s.trimVersions(ctx, l); err != nil {
-			log.Print("versions : ", err)
+			log.Print("versions: ", err)
 		}
 	}
 	return info, nil

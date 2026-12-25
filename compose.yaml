@@ -1,4 +1,4 @@
-# FlowCloud : installation sur un serveur. Voir README.md.
+# FlowCloud: installation on a server. See README.md.
 name: flowcloud
 services:
   app:
@@ -6,24 +6,24 @@ services:
     image: flowcloud:local
     restart: unless-stopped
     init: true
-    # Propriétaire des fichiers sur le serveur (« id -u » et « id -g »).
+    # Owner of the files on the server ("id -u" and "id -g").
     user: "${PUID:-1000}:${PGID:-1000}"
     ports: ["${FLOWCLOUD_PORT:-8090}:8090"]
     volumes: ["${DATA_DIR:-./data}:/data"]
     environment:
       TZ: ${TZ:-Europe/Paris}
       FLOWCLOUD_DB: postgres://flowcloud@db:5432/flowcloud?sslmode=disable
-      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
-      # Services installés (voir install.sh). Les deux adresses suivantes ne servent que pour un service installé ailleurs.
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD is missing from .env}
+      # Installed services (see install.sh). The next two addresses are only for a service installed elsewhere.
       FLOWCLOUD_SERVICES: ${COMPOSE_PROFILES:-}
       TIKA_URL: ${TIKA_URL:-}
       ONLYOFFICE_INTERNAL_URL: ${ONLYOFFICE_INTERNAL_URL:-}
-      # Adresse par laquelle OnlyOffice joint FlowCloud (réseau interne par défaut).
+      # Address OnlyOffice uses to reach FlowCloud (internal network by default).
       FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-http://app:8090}
-      # Ancien réglage, repris une fois dans l'administration.
+      # Former setting, imported once into the administration.
       ONLYOFFICE_URL: ${ONLYOFFICE_URL:-}
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
-      # Secours : « off » dans .env coupe l'anti-robot de la connexion si Cloudflare est injoignable.
+      # Fallback: "off" in .env disables the bot check at sign-in if Cloudflare is unreachable.
       FLOWCLOUD_TURNSTILE: ${FLOWCLOUD_TURNSTILE:-}
     depends_on:
       db:
@@ -34,7 +34,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: flowcloud
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is missing from .env}
       POSTGRES_DB: flowcloud
     volumes: ["db:/var/lib/postgresql/data"]
     healthcheck:
@@ -42,7 +42,7 @@ services:
       interval: 3s
       retries: 40
 
-  # Édition des documents (facultatif).
+  # Document editing (optional).
   onlyoffice:
     image: onlyoffice/documentserver:${ONLYOFFICE_VERSION:-9.4}
     profiles: ["onlyoffice"]
@@ -51,13 +51,13 @@ services:
     environment:
       JWT_ENABLED: "true"
       JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
-      # Il lit les documents auprès de FlowCloud, sur le réseau Docker (adresse privée).
+      # It reads documents from FlowCloud over the Docker network (private address).
       ALLOW_PRIVATE_IP_ADDRESS: "true"
     volumes:
       - onlyoffice-data:/var/www/onlyoffice/Data
       - onlyoffice-lib:/var/lib/onlyoffice
 
-  # Lecture du texte des documents et OCR, pour la recherche (facultatif).
+  # Document text extraction and OCR, for search (optional).
   tika:
     image: apache/tika:${TIKA_VERSION:-4.3.0-full}
     profiles: ["tika"]
@@ -67,10 +67,10 @@ services:
     mem_limit: 1536m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx768m"
-      # Un cœur par document ; leur nombre se règle dans FlowCloud.
+      # One core per document; how many run at once is set in FlowCloud.
       OMP_THREAD_LIMIT: "1"
 
-  # IA locale (facultatif). Adresse à donner dans l'administration : http://ollama:11434/v1
+  # Local AI (optional). Address to enter in the administration: http://ollama:11434/v1
   ollama:
     image: ollama/ollama:${OLLAMA_VERSION:-latest}
     profiles: ["ollama"]

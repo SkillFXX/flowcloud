@@ -1,22 +1,21 @@
-<p align="center"><img src="web/static/favicon.svg" width="96" alt="Logo de FlowCloud"></p>
+<p align="center"><img src="web/static/favicon.svg" width="96" alt="FlowCloud logo"></p>
 
 # FlowCloud
 
-Cloud personnel auto-hébergé pour la famille et les amis : fichiers, partages, édition de documents
-avec OnlyOffice et recherche dans le contenu (avec OCR).
+A self-hosted personal cloud for family and friends: files, sharing, document editing with OnlyOffice,
+and search inside documents (with OCR).
 
-Vos fichiers restent des fichiers ordinaires dans des dossiers. La base de données ne retient que ce
-qui les entoure : comptes, groupes, partages, corbeille, index de recherche.
+Your files stay ordinary files in ordinary folders. The database only holds what surrounds them:
+accounts, groups, shares, trash and the search index.
 
-> Projet jeune : aucun audit de sécurité n'a encore été fait. Gardez des sauvegardes.
+> Young project: it has not had a security audit yet. Keep backups.
 
-## Ce qu'il faut
+## Requirements
 
-- un serveur Linux avec Docker et Docker Compose (dans un conteneur LXC Proxmox, activer « nesting ») ;
-- une dizaine de Go libres pour les images ;
-- de la mémoire : environ 1 Go au repos lors de nos essais, davantage à l'usage (OCR, édition).
-  Prévoyez 4 Go ;
-- pour l'accès depuis l'extérieur, un reverse proxy avec HTTPS.
+- a Linux server with Docker and Docker Compose (in a Proxmox LXC container, enable "nesting");
+- about 10 GB of free disk space for the images;
+- memory: about 1 GB at rest in our tests, more in use (OCR, editing). Plan for 4 GB;
+- for access from outside, a reverse proxy with HTTPS.
 
 ## Installation
 
@@ -24,138 +23,134 @@ qui les entoure : comptes, groupes, partages, corbeille, index de recherche.
 git clone https://github.com/SkillFXX/flowcloud.git
 ```
 
-Puis, dans le dossier `flowcloud` :
+Then, in the `flowcloud` folder:
 
 ```bash
 ./install.sh
 ```
 
-Le script demande le dossier des fichiers, le port et les services voulus, puis installe tout. Rien n'est obligatoire :
-sans service, FlowCloud tourne seul avec sa base. La construction prend plusieurs minutes la première fois.
+The script asks for the files folder, the port and the services you want, then installs everything. Nothing is mandatory:
+without any service, FlowCloud runs with just its database. The first build takes several minutes.
 
-Ouvrir `http://adresse-du-serveur:8090` et **créer tout de suite le compte administrateur** : tant
-qu'il n'existe pas, la première personne qui ouvre la page devient administrateur. Ne publiez le
-site sur Internet qu'ensuite.
+Open `http://server-address:8090` and **create the administrator account right away**: until it exists,
+the first person to open the page becomes the administrator. Only expose the site to the Internet afterwards.
 
-**Plus tard :** relancer `./install.sh` pour mettre à jour, ajouter ou retirer des services, ou changer le port.
+**Later on:** run `./install.sh` again to update, add or remove services, or change the port.
 
-**Sans le script :** copier `.env.example` en `.env`, le remplir, créer le dossier `DATA_DIR` au nom de `PUID:PGID`, puis
+**Without the script:** copy `.env.example` to `.env`, fill it in, create the `DATA_DIR` folder owned by `PUID:PGID`, then run
 `docker compose up -d --build`.
 
-## Accès depuis l'extérieur
+## Access from outside
 
-Faire pointer le reverse proxy (HTTPS) vers le port 8090. Il doit transmettre `X-Forwarded-Proto`
-et `X-Forwarded-For` (Nginx Proxy Manager le fait) et accepter des requêtes d'au moins 10 Mo : les
-fichiers sont envoyés par morceaux de 8 Mo. Pour dessiner à plusieurs en direct, il doit aussi laisser passer les
-WebSockets (« Websockets Support » dans Nginx Proxy Manager) ; sans elles, chacun dessine seul.
+Point the reverse proxy (HTTPS) to port 8090. It must forward `X-Forwarded-Proto` and `X-Forwarded-For`
+(Nginx Proxy Manager does) and accept requests of at least 10 MB: files are uploaded in 8 MB chunks.
+To draw together live, it must also allow WebSockets ("Websockets Support" in Nginx Proxy Manager);
+without them, everyone draws alone.
 
-## Services et fonctions
+## Services and features
 
-Deux endroits, deux rôles :
+Two places, two roles:
 
-- **`./install.sh`** (fichier `.env`) : ce qui est **installé** sur le serveur ;
-- **Administration**, dans le site : ce qui est **activé**, et tous les réglages.
+- **`./install.sh`** (the `.env` file): what is **installed** on the server;
+- **Administration**, in the web interface: what is **turned on**, and every setting.
 
-| Fonction | À installer |
+| Feature | To install |
 |---|---|
-| Édition des documents et leurs vignettes | OnlyOffice |
-| Recherche dans le contenu, OCR | Tika |
-| Intelligence artificielle | Ollama, ou rien avec un service distant (Gemini, ChatGPT, compatible OpenAI) |
-| Dessins, WebDAV, e-mails, anti-robot | rien |
+| Document editing and document thumbnails | OnlyOffice |
+| Search inside documents, OCR | Tika |
+| Artificial intelligence | Ollama, or nothing with a remote service (Gemini, ChatGPT, OpenAI-compatible) |
+| Drawings, WebDAV, email, bot check | nothing |
 
-Une fonction dont le service manque est cachée pour tout le monde. Désactiver une fonction ne supprime rien, mais
-n'arrête pas son service : pour libérer sa mémoire, le retirer avec `./install.sh`. Les données du service sont gardées.
+A feature whose service is missing is hidden from everyone. Turning a feature off deletes nothing, but does not stop
+its service: to free its memory, remove it with `./install.sh`. The service's data is kept.
 
-**Anti-robot (Cloudflare Turnstile) :** clé de site et clé secrète du tableau de bord Cloudflare. Si Cloudflare est injoignable,
-plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et lancer `docker compose up -d`.
+**Bot check (Cloudflare Turnstile):** site key and secret key from the Cloudflare dashboard. If Cloudflare is unreachable,
+nobody can sign in: set `FLOWCLOUD_TURNSTILE=off` in `.env` and run `docker compose up -d`.
 
-**Intelligence artificielle :** le module résume un fichier (menu d'un fichier → « Résumer »), à partir du texte du
-fichier ou de celui qu'a extrait Tika. L'administrateur choisit le fournisseur (Ollama, Google Gemini, OpenAI ou
-tout service compatible OpenAI), l'adresse, la clé d'API et le modèle. Pour une IA locale, installer Ollama
-avec `./install.sh`, qui propose aussi les modèles. Avec un service distant, le contenu des fichiers résumés lui est envoyé.
+**Artificial intelligence:** the module summarizes a file (file menu → "Summarize"), using the file's text or the text
+extracted by Tika. The administrator chooses the provider (Ollama, Google Gemini, OpenAI or any OpenAI-compatible
+service), the address, the API key and the model. For a local AI, install Ollama with `./install.sh`, which also offers
+the models. With a remote service, the content of the summarized files is sent to it.
 
-**Recherche par le sens** (facultative, dans le module IA) : retrouve un document par son sujet, sans ses mots exacts. Elle
-demande le module de recherche dans le contenu et un modèle d'« embeddings » : `bge-m3` pour Ollama
-(`docker compose exec ollama ollama pull bge-m3`), `gemini-embedding-001` pour Gemini, `text-embedding-3-small` pour OpenAI.
-Le texte de **tous** les documents est envoyé au service choisi : avec un service distant, il sort de chez vous.
+**Search by meaning** (optional, in the AI module): finds a document by its subject, without its exact words. It needs
+search inside documents and an embedding model: `bge-m3` for Ollama
+(`docker compose exec ollama ollama pull bge-m3`), `gemini-embedding-001` for Gemini, `text-embedding-3-small` for OpenAI.
+The text of **all** documents is sent to the chosen service: with a remote one, it leaves your server.
 
-**Notifications par e-mail :** l'administrateur donne un serveur SMTP, un expéditeur et l'adresse du site, puis s'envoie un
-essai. Chacun reçoit alors ce qu'on partage avec lui et les changements dans les fichiers partagés (regroupés), et choisit
-ce qu'il veut dans Paramètres → Préférences.
+**Email notifications:** the administrator enters an SMTP server, a sender and the site address, then sends themselves a
+test. Everyone is then told about what is shared with them and about changes in shared files (grouped together), and
+chooses what to receive in Settings → Preferences.
 
-**Vignettes des documents :** avec OnlyOffice, les documents, tableurs et présentations ont un aperçu de leur première page.
-Ils sont préparés en arrière-plan, un à la fois.
+**Document thumbnails:** with OnlyOffice, text documents, spreadsheets and presentations get a preview of their first page.
+Previews are prepared in the background, one at a time.
 
-## Corbeille et versions précédentes
+## Trash and previous versions
 
-La corbeille se vide toute seule après 30 jours. Un fichier remplacé ou modifié dans FlowCloud garde ses versions
-précédentes pendant 30 jours (20 au plus par fichier) : menu du fichier → Détails → Versions. Les deux durées se règlent dans
-Administration → Stockage. Les versions comptent dans le quota, mais les plus anciennes s'effacent d'elles-mêmes si
-la place manque. Une modification faite directement sur le disque ne crée pas de version.
+The trash empties itself after 30 days. A file replaced or edited in FlowCloud keeps its previous versions for 30 days
+(at most 20 per file): file menu → Details → Versions. Both durations are set in Administration → Storage. Versions
+count towards the quota, but the oldest ones are deleted automatically when space runs out. A change made directly
+on the disk does not create a version.
 
-## Installer l'application
+## Installing the app
 
-FlowCloud s'installe comme une application, sur ordinateur et sur téléphone. Il faut être en HTTPS.
+FlowCloud can be installed as an app, on computers and phones. HTTPS is required.
 
-- Edge, Chrome : Paramètres → Préférences → « Installer FlowCloud », ou le menu du navigateur.
-- iPhone, iPad : dans Safari, Partager → « Sur l'écran d'accueil ».
+- Edge, Chrome: Settings → Preferences → "Install FlowCloud", or the browser menu.
+- iPhone, iPad: in Safari, Share → "Add to Home Screen".
 
-Les fichiers restent en ligne : sans connexion, ils ne s'ouvrent pas.
+Files stay online: they cannot be opened without a connection.
 
 ## WebDAV
 
-Désactivé par défaut. Une fois activé (Administration → Connexion et accès), chacun monte ses fichiers
-sur son ordinateur ou son téléphone à l'adresse `https://votre-domaine/dav/` (ou `http://adresse-du-serveur:8090/dav/`) :
+Off by default. Once turned on (Administration → Sign-in and access), everyone can mount their files on their computer or
+phone at `https://your-domain/dav/` (or `http://server-address:8090/dav/`):
 
-- identifiant : l'adresse e-mail du compte ; mot de passe : celui du compte ;
-- la racine est « Mes fichiers », avec en plus un dossier **Partagés avec moi** (les dossiers et fichiers que
-  d'autres ont partagés, en lecture ou en modification selon le partage). Son nom suit la langue du compte (« Shared with me » en anglais, `webdav.shared_folder` dans les traductions) ;
-- supprimer envoie à la corbeille, le quota s'applique, et l'historique et les partages suivent comme sur le site ;
-- Windows (« Connecter un lecteur réseau ») n'accepte le mot de passe en clair que sur HTTPS, sauf réglage du
-  registre ; macOS (Finder → Se connecter au serveur), Nextcloud, rclone, Cyberduck et les clients mobiles conviennent.
+- username: the account's email address; password: the account's password;
+- the root is "My files", plus a **Shared with me** folder (files and folders shared by others, read-only or editable
+  depending on the share). Its name follows the account's language (`webdav.shared_folder` in the translations);
+- deleting moves to the trash, the quota applies, and history and shares follow just like on the site;
+- Windows ("Map network drive") only accepts plain-text passwords over HTTPS, unless the registry is changed;
+  macOS (Finder → Connect to Server), Nextcloud, rclone, Cyberduck and mobile clients should work.
 
-Derrière un reverse proxy, laisser passer les méthodes `PROPFIND`, `MKCOL`, `MOVE`, `COPY`, `LOCK`… et ne pas
-limiter la taille des envois (nginx : `client_max_body_size 0;` et `proxy_request_buffering off;`).
+Behind a reverse proxy, allow the `PROPFIND`, `MKCOL`, `MOVE`, `COPY`, `LOCK`... methods and do not limit the upload
+size (nginx: `client_max_body_size 0;` and `proxy_request_buffering off;`).
 
-## OnlyOffice (édition des documents)
+## OnlyOffice (document editing)
 
-L'installer avec `./install.sh`, puis enregistrer son adresse **vue par le navigateur** dans Administration → Documents :
+Install it with `./install.sh`, then save its address **as seen by the browser** in Administration → Documents:
 
-- sur le réseau local, `http://adresse-du-serveur:8091` ;
-- depuis Internet, il lui faut son propre nom de domaine en HTTPS (par exemple `bureau.exemple.fr`), que le reverse proxy
-  envoie vers le port 8091, avec la prise en charge des WebSockets. Un FlowCloud en HTTPS ne peut pas ouvrir un OnlyOffice en HTTP.
+- on the local network, `http://server-address:8091`;
+- from the Internet, it needs its own domain name over HTTPS (for example `office.example.com`), which the reverse proxy
+  sends to port 8091, with WebSocket support. A FlowCloud on HTTPS cannot open an OnlyOffice on HTTP.
 
-FlowCloud et OnlyOffice se parlent par le réseau interne de Docker : il n'y a rien d'autre à régler.
-Son premier démarrage prend une ou deux minutes.
+FlowCloud and OnlyOffice talk over Docker's internal network: there is nothing else to configure.
+Its first start takes a minute or two.
 
-**Utiliser un OnlyOffice existant :** ne pas l'installer avec le script. Dans `.env`, donner son secret
-(`ONLYOFFICE_JWT_SECRET`) et l'adresse à laquelle il peut joindre FlowCloud (`FLOWCLOUD_PUBLIC_URL`), lancer
-`docker compose up -d`, puis enregistrer son adresse dans l'administration.
+**Using an existing OnlyOffice:** do not install it with the script. In `.env`, set its secret
+(`ONLYOFFICE_JWT_SECRET`) and the address it can use to reach FlowCloud (`FLOWCLOUD_PUBLIC_URL`), run
+`docker compose up -d`, then save its address in the administration.
 
-**Sans édition :** voir « Modules » ci-dessus.
+## Background processing
 
-## Processeur et traitements
+Background jobs wait their turn in the database: a restart loses nothing. Everything is set in
+**Administration → Search**: reading documents, OCR and its languages. The queue is shown there too.
 
-Les traitements en arrière-plan attendent leur tour dans la base : un redémarrage ne perd rien.
-Tout se règle dans **Administration → Recherche** : lecture des
-documents, OCR et ses langues. On y voit aussi la file d'attente.
+## Backup
 
-## Sauvegarde
-
-Il faut **les deux** : le dossier des données et la base. Sans la base, les fichiers sont intacts
-mais comptes et partages sont perdus.
+You need **both** the data folder and the database. Without the database, the files are intact
+but accounts and shares are lost.
 
 ```bash
 docker compose exec -T db pg_dump -U flowcloud -Fc flowcloud > flowcloud.dump
 ```
 
-Puis copier `flowcloud.dump`, `.env` et le dossier `DATA_DIR` ailleurs que sur ce serveur.
-Pour une copie parfaitement cohérente, arrêter FlowCloud pendant la sauvegarde
-(`docker compose stop app`, puis `docker compose start app`).
+Then copy `flowcloud.dump`, `.env` and the `DATA_DIR` folder somewhere other than this server.
+For a perfectly consistent copy, stop FlowCloud during the backup
+(`docker compose stop app`, then `docker compose start app`).
 
-## Restauration
+## Restore
 
-Remettre `.env` et le dossier des données, puis, dans l'ordre :
+Put `.env` and the data folder back, then, in this order:
 
 ```bash
 docker compose up -d --wait db
@@ -169,46 +164,46 @@ docker compose exec -T db pg_restore -U flowcloud -d flowcloud --clean --if-exis
 docker compose up -d --build
 ```
 
-## Mise à jour
+## Updating
 
-Quand une version plus récente est publiée, l'administrateur en est prévenu en bas de la barre
-latérale (désactivable dans Administration → Mises à jour). Sur le serveur, dans le dossier de FlowCloud :
+When a newer version is published, the administrator is told at the bottom of the sidebar
+(can be turned off in Administration → Updates). On the server, in the FlowCloud folder:
 
 ```bash
 ./install.sh update
 ```
 
-Le script sauvegarde la base (dans `sauvegardes/`, les trois dernières sont gardées), récupère le code avec git, fait
-enregistrer les documents ouverts, reconstruit et relance. La base et les fichiers sont conservés ; la base s'adapte toute
-seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec l'ancienne version. `./update.sh` fait la même chose.
+The script backs up the database (in `backups/`, the last three are kept), fetches the code with git, saves open
+documents, rebuilds and restarts. The database and the files are kept; the database upgrades itself on startup.
+To go back, restore the backup with the previous version. `./update.sh` does the same thing.
 
-**Depuis une version avec photothèque :** FlowCloud ne gère plus les photos à part (des outils comme
-[Immich](https://immich.app) le font mieux). Au premier démarrage, « Mes photos » devient le dossier `Photos`
-de « Mes fichiers » et les galeries y deviennent des sous-dossiers, partagés avec les mêmes personnes. Les
-albums ne sont pas repris. Si un compte n'a pas pu être repris, ses photos restent dans `photos/` (dossier des données),
-la raison est dans les journaux et FlowCloud réessaie à chaque démarrage.
+**From a version with the photo library:** FlowCloud no longer handles photos separately (tools such as
+[Immich](https://immich.app) do it better). On first start, "My photos" becomes the `Photos` folder of "My files", and
+galleries become subfolders of it, shared with the same people. Albums are not carried over. If an account could not be
+migrated, its photos stay in `photos/` (data folder), the reason is in the logs, and FlowCloud tries again at every start.
 
-L'avis et le script supposent une installation faite avec `git clone`. Avec une copie de l'archive,
-remplacer le dossier par un clone et y remettre le fichier `.env`.
+The notice and the script assume an installation made with `git clone`. If you used a copy of the archive,
+replace the folder with a clone and put the `.env` file back in it.
 
-## En cas de problème
+## Troubleshooting
 
 ```bash
 docker compose logs --tail 100 app
 ```
 
-- « permission denied » au démarrage : le dossier des données n'appartient pas à `PUID:PGID`.
-- La recherche ne trouve pas un document : OnlyOffice n'enregistre que quelques secondes après sa
-  fermeture ; un fichier déposé à la main sur le disque est détecté en moins de 10 minutes.
-- Un résultat de recherche n'ouvre pas le PDF à la bonne page : il a été analysé par une ancienne version. Dans
-  Administration → Recherche, « Réanalyser tous les documents ».
-- Pas de vignette pour les documents bureautiques : vérifier dans les journaux qu'OnlyOffice accepte le secret (erreur -8 : secret différent).
+- "permission denied" on startup: the data folder does not belong to `PUID:PGID`.
+- Search does not find a document: OnlyOffice only saves a few seconds after the document is closed; a file placed
+  on the disk by hand is detected within 10 minutes.
+- A search result does not open the PDF at the right page: it was analyzed by an older version. In
+  Administration → Search, "Re-analyze all documents".
+- No thumbnails for office documents: check in the logs that OnlyOffice accepts the secret (error -8: different secret).
 
-## Langues
+## Languages
 
-L'interface est en français et en anglais (partiel). Ajouter ou corriger une langue se fait dans un simple
-fichier JSON, sans programmer : voir [CONTRIBUTING.md](CONTRIBUTING.md).
+The interface is available in French and English, and partially in German, Spanish and Chinese. Adding or fixing a language
+only takes a simple JSON file, no programming: see [CONTRIBUTING.md](CONTRIBUTING.md). Error messages sent by the server
+are still in French.
 
-## Développement
+## Development
 
-`make db`, `make run` (http://localhost:8090) et `make test` utilisent `compose.dev.yaml`.
+`make db`, `make run` (http://localhost:8090) and `make test` use `compose.dev.yaml`.

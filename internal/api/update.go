@@ -57,7 +57,7 @@ func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request, _ user) err
 		value, err := s.compare(r.Context())
 		c.value, c.until = value, time.Now().Add(6*time.Hour)
 		if err != nil {
-			log.Print("vérification des mises à jour : ", err)
+			log.Print("checking for updates: ", err)
 			c.until = time.Now().Add(time.Hour)
 		}
 	}

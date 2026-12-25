@@ -1,7 +1,7 @@
 #!/bin/sh
-# FlowCloud : installer, ajouter ou retirer des services, mettre à jour.
-#   ./install.sh          installe, ou ouvre le menu si FlowCloud est déjà installé
-#   ./install.sh update   met à jour sans poser de question
+# FlowCloud: install, add or remove services, update.
+#   ./install.sh          installs, or opens the menu if FlowCloud is already installed
+#   ./install.sh update   updates without asking anything
 set -eu
 cd "$(dirname "$0")"
 
@@ -9,38 +9,38 @@ SERVICES="onlyoffice tika ollama"
 
 describe() {
 	case $1 in
-	onlyoffice) echo "OnlyOffice : modifier les documents Word, Excel et PowerPoint (4,3 Go de disque)" ;;
-	tika) echo "Tika       : chercher dans le contenu des documents, avec OCR (2,1 Go de disque, jusqu'à 1,5 Go de mémoire)" ;;
-	ollama) echo "Ollama     : IA locale, pour les résumés et la recherche par le sens (plusieurs Go, processeur très sollicité)" ;;
+	onlyoffice) echo "OnlyOffice: edit Word, Excel and PowerPoint documents (4.3 GB of disk)" ;;
+	tika) echo "Tika:       search inside documents, with OCR (2.1 GB of disk, up to 1.5 GB of memory)" ;;
+	ollama) echo "Ollama:     local AI, for summaries and search by meaning (several GB, heavy on the CPU)" ;;
 	esac
 }
 
 fail() {
-	echo "Erreur : $*" >&2
+	echo "Error: $*" >&2
 	exit 1
 }
 
-# Les commandes Docker ne doivent pas lire les réponses destinées à ce script.
+# Docker commands must not read the answers meant for this script.
 dc() { docker compose "$@" </dev/null; }
 
-# ask « question » « valeur par défaut » : la réponse est dans $answer.
+# ask "question" "default value": the answer is in $answer.
 ask() {
-	if [ -n "$2" ]; then printf '%s [%s] : ' "$1" "$2"; else printf '%s : ' "$1"; fi
+	if [ -n "$2" ]; then printf '%s [%s]: ' "$1" "$2"; else printf '%s: ' "$1"; fi
 	read -r answer || { echo; exit 1; }
 	answer=${answer:-$2}
 }
 
 confirm() {
-	ask "$1 (o/n)" "$2"
+	ask "$1 (y/n)" "$2"
 	case $answer in [oOyY]*) return 0 ;; esac
 	return 1
 }
 
-# --- Fichier .env ---
+# --- .env file ---
 
 env_get() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1 || true; }
 
-env_write() { # lit le nouveau contenu ; garde le propriétaire et les droits
+env_write() { # reads the new content; keeps the owner and permissions
 	cp -p .env .env.tmp
 	cat >.env.tmp
 	mv .env.tmp .env
@@ -63,7 +63,7 @@ env_set() {
 
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
-# --- Services facultatifs ---
+# --- Optional services ---
 
 installed() { env_get COMPOSE_PROFILES | tr ',' ' '; }
 
@@ -71,19 +71,19 @@ contains() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 
 running() { [ -n "$(dc ps -q --status running "$1" 2>/dev/null)" ]; }
 
-# choose « services cochés » : le choix est dans $chosen.
+# choose "checked services": the choice is in $chosen.
 choose() {
 	chosen=$1
 	while :; do
 		echo
-		echo "Services facultatifs (un numéro pour cocher ou décocher, Entrée pour valider)"
+		echo "Optional services (type a number to check or uncheck, Enter to confirm)"
 		n=0
 		for s in $SERVICES; do
 			n=$((n + 1))
 			if contains "$chosen" "$s"; then box="[x]"; else box="[ ]"; fi
 			echo "  $n $box $(describe "$s")"
 		done
-		ask "Numéro" ""
+		ask "Number" ""
 		[ -n "$answer" ] || break
 		n=0 next=""
 		for s in $SERVICES; do
@@ -98,28 +98,28 @@ choose() {
 
 save_office_documents() {
 	if running onlyoffice; then
-		echo "Enregistrement des documents ouverts…"
+		echo "Saving open documents..."
 		dc exec -T onlyoffice documentserver-prepare4shutdown.sh >/dev/null 2>&1 || true
 	fi
 }
 
-# set_services « services » : arrête ce qui est retiré, puis écrit .env. Les données des services sont gardées.
+# set_services "services": stops what is removed, then writes .env. Service data is kept.
 set_services() {
 	for s in $(installed); do
 		if contains "$SERVICES" "$s" && ! contains "$1" "$s"; then
 			if [ "$s" = onlyoffice ]; then save_office_documents; fi
-			echo "Arrêt de $s…"
+			echo "Stopping $s..."
 			dc --profile "$s" rm -s -f "$s" >/dev/null
 			if [ "$s" = onlyoffice ]; then env_del ONLYOFFICE_JWT_SECRET; fi
 		fi
 	done
-	# Un profil ajouté à la main, que ce script ne connaît pas, reste.
+	# A profile added by hand, unknown to this script, stays.
 	list=$(echo "$1" | xargs)
 	for s in $(installed); do
 		if ! contains "$SERVICES" "$s"; then list="$list $s"; fi
 	done
 	env_set COMPOSE_PROFILES "$(echo "$list" | xargs | tr ' ' ',')"
-	if contains "$list" tika && [ "$(env_get TIKA_URL)" = off ]; then env_del TIKA_URL; fi # ancien réglage
+	if contains "$list" tika && [ "$(env_get TIKA_URL)" = off ]; then env_del TIKA_URL; fi # former setting
 	if contains "$list" onlyoffice && [ -z "$(env_get ONLYOFFICE_JWT_SECRET)" ]; then
 		env_set ONLYOFFICE_JWT_SECRET "$(secret)"
 	fi
@@ -127,28 +127,28 @@ set_services() {
 
 pull_models() {
 	echo
-	echo "Modèles conseillés pour un ordinateur sans carte graphique :"
-	echo "  bge-m3    recherche par le sens (1,2 Go)"
-	echo "  llama3.2  résumés (2 Go)"
-	confirm "Les télécharger maintenant ?" o || return 0
+	echo "Recommended models for a computer without a graphics card:"
+	echo "  bge-m3    search by meaning (1.2 GB)"
+	echo "  llama3.2  summaries (2 GB)"
+	confirm "Download them now?" y || return 0
 	i=0
 	until dc exec -T ollama ollama list >/dev/null 2>&1; do
 		i=$((i + 1))
-		[ $i -lt 30 ] || { echo "Ollama ne répond pas."; return 0; }
+		[ $i -lt 30 ] || { echo "Ollama is not responding."; return 0; }
 		sleep 2
 	done
 	for m in bge-m3 llama3.2; do
-		dc exec -T ollama ollama pull "$m" || echo "$m n'a pas pu être téléchargé. À relancer : docker compose exec ollama ollama pull $m"
+		dc exec -T ollama ollama pull "$m" || echo "$m could not be downloaded. To retry: docker compose exec ollama ollama pull $m"
 	done
 }
 
-# --- Démarrage ---
+# --- Startup ---
 
 port() { p=$(env_get FLOWCLOUD_PORT); echo "${p:-8090}"; }
 
 address() {
 	ip=$(hostname -I 2>/dev/null | awk '{print $1}')
-	echo "${ip:-adresse-du-serveur}"
+	echo "${ip:-server-address}"
 }
 
 answers() {
@@ -162,60 +162,60 @@ answers() {
 }
 
 wait_ready() {
-	echo "Attente de FlowCloud…"
+	echo "Waiting for FlowCloud..."
 	i=0
 	until answers; do
 		i=$((i + 1))
 		if [ $i -ge 60 ]; then
 			dc logs --tail 20 app
-			fail "FlowCloud ne répond pas (journaux ci-dessus)."
+			fail "FlowCloud is not responding (logs above)."
 		fi
 		sleep 2
 	done
 }
 
-# Après une installation ou un changement de services : ce qu'il reste à faire dans le site. $1 : services ajoutés.
+# After an installation or a change of services: what is left to do in the web interface. $1: added services.
 next_steps() {
 	if contains "$1" onlyoffice; then
-		echo "- OnlyOffice : Administration → Documents, enregistrer son adresse (http://$(address):8091, ou son domaine HTTPS)."
-		echo "  Son premier démarrage prend une ou deux minutes."
+		echo "- OnlyOffice: save its address in Administration → Documents (http://$(address):8091, or its HTTPS domain)."
+		echo "  Its first start takes a minute or two."
 	fi
 	if contains "$1" ollama; then
-		echo "- Ollama : Administration → Intelligence artificielle, activer le module, choisir Ollama et les modèles."
+		echo "- Ollama: in Administration → Artificial intelligence, turn the module on, then choose Ollama and the models."
 	fi
 }
 
 # --- Actions ---
 
 install_new() {
-	echo "Installation de FlowCloud"
+	echo "Installing FlowCloud"
 	echo
 	while :; do
-		ask "Dossier des fichiers" "$(d=$(env_get DATA_DIR); echo "${d:-/srv/flowcloud-data}")"
+		ask "Folder for the files" "$(d=$(env_get DATA_DIR); echo "${d:-/srv/flowcloud-data}")"
 		data=$answer
 		case $data in
-		*[\"\'\\\$#\`]*) echo "Ce nom contient un caractère non accepté." ;;
+		*[\"\'\\\$#\`]*) echo "This name contains a character that is not allowed." ;;
 		/*) break ;;
-		*) echo "Donner un chemin complet, qui commence par /." ;;
+		*) echo "Give a full path, starting with /." ;;
 		esac
 	done
 	while :; do
-		ask "Port du site" "$(port)"
+		ask "Web port" "$(port)"
 		case $answer in
 		*[!0-9]*) ;;
 		*) if [ "$answer" -ge 1 ] && [ "$answer" -le 65535 ]; then break; fi ;;
 		esac
-		echo "Un nombre entre 1 et 65535."
+		echo "A number between 1 and 65535."
 	done
 	site_port=$answer
 	choose "$(installed)"
 	echo
-	echo "Fichiers : $data"
-	echo "Site     : http://$(address):$site_port"
-	echo "Services : $(echo "${chosen:-}" | xargs | sed 's/^$/aucun/')"
-	confirm "Installer ?" o || exit 0
+	echo "Files:    $data"
+	echo "Address:  http://$(address):$site_port"
+	echo "Services: $(echo "${chosen:-}" | xargs | sed 's/^$/none/')"
+	confirm "Install?" y || exit 0
 
-	# Les fichiers appartiennent à un utilisateur ordinaire : celui du dossier s'il existe, sinon le vôtre, ou 1000.
+	# The files belong to a regular user: the owner of the folder if it exists, otherwise you, or 1000.
 	uid=$(id -u) gid=$(id -g)
 	if [ "$uid" = 0 ]; then uid=1000 gid=1000; fi
 	if [ -d "$data" ] && [ "$(stat -c %u "$data")" != 0 ]; then
@@ -235,20 +235,20 @@ install_new() {
 	zone=$(cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed 's|.*zoneinfo/||' || true)
 	if [ -n "$zone" ]; then env_set TZ "$zone"; fi
 	set_services "$chosen"
-	# En dernier : sa présence veut dire que l'installation a été réglée.
+	# Last: its presence means the installation has been set up.
 	env_set DB_PASSWORD "$(secret)"
 
 	echo
-	echo "Construction (plusieurs minutes la première fois)…"
+	echo "Building (several minutes the first time)..."
 	dc build app
 	dc up -d
 	wait_ready
 	if contains "$chosen" ollama; then pull_models; fi
 	echo
-	echo "FlowCloud est installé : http://$(address):$site_port"
-	echo "- Créer tout de suite le compte administrateur : la première personne qui ouvre la page le devient."
+	echo "FlowCloud is installed: http://$(address):$site_port"
+	echo "- Create the administrator account right now: the first person to open the page becomes the administrator."
 	next_steps "$chosen"
-	echo "Pour modifier l'installation ou mettre à jour : ./install.sh"
+	echo "To change the installation or update: ./install.sh"
 }
 
 change_services() {
@@ -260,98 +260,105 @@ change_services() {
 		if ! contains "$chosen" "$s" && contains "$before" "$s"; then removed="$removed $s"; fi
 	done
 	if [ -z "$added$removed" ]; then
-		echo "Rien à changer."
+		echo "Nothing to change."
 		return 0
 	fi
 	echo
-	if [ -n "$added" ]; then echo "À installer :$added"; fi
-	if [ -n "$removed" ]; then echo "À retirer   :$removed (vos fichiers ne sont pas touchés)"; fi
-	confirm "Continuer ?" o || return 0
+	if [ -n "$added" ]; then echo "To install:$added"; fi
+	if [ -n "$removed" ]; then echo "To remove: $removed (your files are not touched)"; fi
+	confirm "Continue?" y || return 0
 	set_services "$chosen"
 	dc up -d
 	wait_ready
 	if contains "$added" ollama; then pull_models; fi
 	echo
-	echo "C'est fait."
+	echo "Done."
 	next_steps "$added"
 }
 
 change_port() {
-	ask "Port du site" "$(port)"
-	case $answer in '' | *[!0-9]*) echo "Un nombre est attendu."; return 0 ;; esac
+	ask "Web port" "$(port)"
+	case $answer in '' | *[!0-9]*) echo "A number is expected."; return 0 ;; esac
 	env_set FLOWCLOUD_PORT "$answer"
 	dc up -d
 	wait_ready
-	echo "FlowCloud : http://$(address):$answer (penser au reverse proxy)"
+	echo "FlowCloud: http://$(address):$answer (remember to update your reverse proxy)"
 }
 
-# Les trois dernières sauvegardes de la base sont gardées ; les plus vieilles ne partent qu'une fois la nouvelle complète.
+# The last three database backups are kept; older ones are only deleted once the new one is complete.
 backup() {
-	echo "Sauvegarde de la base…"
-	dc up -d --wait db >/dev/null 2>&1 || fail "la base ne démarre pas"
-	mkdir -p sauvegardes
-	chmod 700 sauvegardes
-	file=sauvegardes/flowcloud-$(date +%Y-%m-%d-%H%M%S).dump
-	if ! (umask 077 && dc exec -T db pg_dump -U flowcloud -Fc flowcloud >"$file.partiel"); then
-		rm -f "$file.partiel"
-		fail "la sauvegarde a échoué, rien n'a été modifié"
+	echo "Backing up the database..."
+	dc up -d --wait db >/dev/null 2>&1 || fail "the database does not start"
+	mkdir -p backups
+	chmod 700 backups
+	file=backups/flowcloud-$(date +%Y-%m-%d-%H%M%S).dump
+	if ! (umask 077 && dc exec -T db pg_dump -U flowcloud -Fc flowcloud >"$file.partial"); then
+		rm -f "$file.partial"
+		fail "the backup failed, nothing was changed"
 	fi
-	mv "$file.partiel" "$file"
-	ls -1 sauvegardes/flowcloud-*.dump | sort -r | tail -n +4 | while read -r old; do rm -f "$old"; done
+	mv "$file.partial" "$file"
+	ls -1 backups/flowcloud-*.dump | sort -r | tail -n +4 | while read -r old; do rm -f "$old"; done
 }
 
 update() {
-	[ -d .git ] || fail "mise à jour impossible : FlowCloud n'a pas été installé avec git clone"
+	[ -d .git ] || fail "cannot update: FlowCloud was not installed with git clone"
 	backup
-	git pull --ff-only || fail "le code n'a pas pu être récupéré (fichiers modifiés sur place ? voir « git status »)"
-	# La suite avec la nouvelle version de ce script.
+	git pull --ff-only || fail "the code could not be fetched (files changed locally? see "git status")"
+	# Carry on with the new version of this script.
 	exec sh ./install.sh --after-pull
 }
 
 after_pull() {
+	# Former name of the backup folder.
+	if [ -d sauvegardes ]; then
+		mkdir -p backups
+		chmod 700 backups
+		mv sauvegardes/*.dump backups/ 2>/dev/null || true
+		rmdir sauvegardes 2>/dev/null || true
+	fi
 	old=$(docker image inspect -f '{{.Id}}' flowcloud:local 2>/dev/null || true)
 	dc build app
 	save_office_documents
 	dc up -d
-	# Relancés pour relire leur configuration et sortir de l'arrêt préparé.
+	# Restarted to reload their configuration and leave the prepared shutdown.
 	for s in tika onlyoffice; do
 		if running "$s"; then dc restart "$s"; fi
 	done
 	wait_ready
 	tidy_env
-	# L'ancienne image ne sert plus ; Docker refuse de l'effacer si un conteneur l'utilise.
+	# The old image is no longer needed; Docker refuses to delete it if a container uses it.
 	if [ -n "$old" ] && [ "$old" != "$(docker image inspect -f '{{.Id}}' flowcloud:local)" ]; then
 		docker rmi "$old" >/dev/null 2>&1 || true
 	fi
-	echo "FlowCloud est à jour."
+	echo "FlowCloud is up to date."
 }
 
-# Réglages passés dans l'administration, ou devenus inutiles : on les retire de .env.
+# Settings moved to the administration, or no longer needed: removed from .env.
 tidy_env() {
 	if [ -n "$(env_get ONLYOFFICE_URL)" ] &&
 		[ "$(dc exec -T db psql -U flowcloud -d flowcloud -Atc 'SELECT office_url IS NOT NULL FROM settings' 2>/dev/null)" = t ]; then
 		env_del ONLYOFFICE_URL
-		echo "L'adresse d'OnlyOffice se règle maintenant dans Administration → Documents (reprise de .env)."
+		echo "The OnlyOffice address is now set in Administration → Documents (carried over from .env)."
 	fi
 	case $(env_get TIKA_URL) in off | http://tika:9998) if ! contains "$(installed)" tika; then env_del TIKA_URL; fi ;; esac
 }
 
 menu() {
-	if ! running app && confirm "FlowCloud est arrêté. Le démarrer ?" o; then
+	if ! running app && confirm "FlowCloud is stopped. Start it?" y; then
 		dc up -d --build
 		wait_ready
 	fi
 	while :; do
 		echo
-		echo "FlowCloud : http://$(address):$(port)"
-		echo "Services  : $(installed | xargs | sed 's/^$/aucun/')"
+		echo "FlowCloud: http://$(address):$(port)"
+		echo "Services:  $(installed | xargs | sed 's/^$/none/')"
 		echo
-		echo "  1  Mettre à jour"
-		echo "  2  Ajouter ou retirer des services"
-		echo "  3  Changer le port du site"
-		echo "  4  Voir l'état"
-		echo "  5  Quitter"
-		ask "Choix" 5
+		echo "  1  Update"
+		echo "  2  Add or remove services"
+		echo "  3  Change the web port"
+		echo "  4  Show status"
+		echo "  5  Quit"
+		ask "Choice" 5
 		case $answer in
 		1) update ;;
 		2) change_services ;;
@@ -362,14 +369,14 @@ menu() {
 	done
 }
 
-command -v docker >/dev/null || fail "Docker n'est pas installé (https://docs.docker.com/engine/install/)"
-docker compose version >/dev/null 2>&1 || fail "le module « docker compose » manque"
-docker info >/dev/null 2>&1 || fail "Docker ne répond pas, ou cet utilisateur n'y a pas accès (essayer avec sudo)"
+command -v docker >/dev/null || fail "Docker is not installed (https://docs.docker.com/engine/install/)"
+docker compose version >/dev/null 2>&1 || fail "the "docker compose" plugin is missing"
+docker info >/dev/null 2>&1 || fail "Docker is not responding, or this user has no access to it (try with sudo)"
 
 ready=$(env_get DB_PASSWORD)
 case ${1:-} in
 '') if [ -n "$ready" ]; then menu; else install_new; fi ;;
-update) [ -n "$ready" ] || fail "FlowCloud n'est pas encore installé : lancer ./install.sh"; update ;;
+update) [ -n "$ready" ] || fail "FlowCloud is not installed yet: run ./install.sh"; update ;;
 --after-pull) after_pull ;;
-*) fail "usage : ./install.sh [update]" ;;
+*) fail "usage: ./install.sh [update]" ;;
 esac

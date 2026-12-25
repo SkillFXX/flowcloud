@@ -139,7 +139,7 @@ func (s *Server) startDuplicates(w http.ResponseWriter, r *http.Request, u user)
 			defer func() { <-dupSlot }()
 			groups, err := s.findDuplicates(ctx, u.ID, job)
 			if err != nil {
-				log.Print("doublons : ", err)
+				log.Print("duplicates: ", err)
 			}
 			job.mu.Lock()
 			job.running, job.failed, job.groups = false, err != nil, groups

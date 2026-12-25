@@ -174,7 +174,7 @@ func (s *Server) EmbedLoop(ctx context.Context) {
 			more, err := s.embedNext(ctx)
 			switch {
 			case err != nil && ctx.Err() == nil:
-				log.Print("recherche par le sens : ", err)
+				log.Print("search by meaning: ", err)
 				wait, pause = pause, min(2*pause, 30*time.Minute) // panne ou limite atteinte
 			case more:
 				wait, pause = 50*time.Millisecond, time.Minute
@@ -217,7 +217,7 @@ func (s *Server) embedNext(ctx context.Context) (bool, error) {
 			if _, probe := c.embed(ctx, []string{"essai"}); probe != nil {
 				return false, err
 			}
-			log.Printf("recherche par le sens : %q écarté : %v", p, err)
+			log.Printf("search by meaning: skipping %q: %v", p, err)
 			chunks, vecs = nil, nil
 			break
 		}

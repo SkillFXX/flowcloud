@@ -31,7 +31,7 @@ func (s *Server) mark(ctx context.Context, userID, space int64, p string, starre
 // markOpened : un échec ne doit pas gêner l'opération qui l'a provoqué.
 func (s *Server) markOpened(ctx context.Context, userID, space int64, p string) {
 	if err := s.mark(ctx, userID, space, p, nil); err != nil {
-		log.Print("récents : ", err)
+		log.Print("recent files: ", err)
 	}
 }
 

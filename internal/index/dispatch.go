@@ -25,7 +25,7 @@ func dispatch[K comparable](ctx context.Context, name string, limit func() (int,
 			busy[key] = true
 			go func() {
 				if err := work(key); err != nil && ctx.Err() == nil {
-					log.Print(name, " : ", err)
+					log.Print(name, ": ", err)
 					select { // ne pas reprendre aussitôt un élément qui échoue
 					case <-ctx.Done():
 					case <-time.After(30 * time.Second):
@@ -38,7 +38,7 @@ func dispatch[K comparable](ctx context.Context, name string, limit func() (int,
 			}()
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Print(name, " : ", err)
+			log.Print(name, ": ", err)
 		}
 		select {
 		case <-ctx.Done():

@@ -14,7 +14,7 @@ import (
 func (s *Server) Housekeep(ctx context.Context) {
 	for {
 		if err := s.cleanOnce(ctx); err != nil && ctx.Err() == nil {
-			log.Print("ménage : ", err)
+			log.Print("housekeeping: ", err)
 		}
 		select {
 		case <-ctx.Done():

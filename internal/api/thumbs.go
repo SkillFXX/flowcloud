@@ -44,7 +44,7 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 	dst, err := s.makeThumb(r.Context(), l, info)
 	if err != nil {
 		if !errors.Is(err, storage.ErrNotFound) && r.Context().Err() == nil {
-			log.Printf("vignette de %q : %v", l.Path, err)
+			log.Printf("thumbnail of %q: %v", l.Path, err)
 		}
 		return storage.ErrNotFound
 	}
@@ -135,7 +135,7 @@ func (s *Server) ThumbLoop(ctx context.Context) {
 	for {
 		wait := 20 * time.Second
 		if err := s.prepareThumbs(ctx, failed); err != nil && ctx.Err() == nil {
-			log.Print("préparation des vignettes : ", err)
+			log.Print("preparing thumbnails: ", err)
 			wait, pause = pause, min(2*pause, 30*time.Minute)
 		} else {
 			pause = time.Minute

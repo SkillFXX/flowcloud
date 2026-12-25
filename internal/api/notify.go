@@ -52,7 +52,7 @@ func (s *Server) notifyShare(ctx context.Context, space int64, p string, actor i
 	if _, err := s.DB.Exec(ctx, `INSERT INTO notifications (user_id, space_id, path, actor_id, kind)
 		SELECT u.id, $1, $2, $3, 'shared' FROM users u WHERE u.id <> $3 AND u.mail_shares AND NOT u.disabled AND u.email <> ''
 		AND (u.id = $4 OR u.id IN (SELECT user_id FROM group_members WHERE group_id = $5))`, space, p, actor, target, group); err != nil {
-		log.Print("notifications : ", err)
+		log.Print("notifications: ", err)
 	}
 }
 
@@ -71,7 +71,7 @@ func (s *Server) notifyChange(ctx context.Context, space int64, p string, actor 
 			WHERE n.user_id = who.id AND n.space_id = $1 AND n.path = $2 AND n.kind <> 'shared' RETURNING n.user_id)
 		INSERT INTO notifications (user_id, space_id, path, actor_id, kind)
 		SELECT id, $1, $2, $3, $4 FROM who WHERE id NOT IN (SELECT user_id FROM known)`, space, p, actor, kind); err != nil {
-		log.Print("notifications : ", err)
+		log.Print("notifications: ", err)
 	}
 }
 
@@ -80,7 +80,7 @@ func (s *Server) MailLoop(ctx context.Context) {
 	for {
 		wait := 30 * time.Second
 		if err := s.sendDue(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			log.Print("e-mails : ", err)
+			log.Print("email: ", err)
 			wait = 10 * time.Minute // serveur en panne : ne pas insister
 		}
 		select {
@@ -109,7 +109,7 @@ func (s *Server) sendDue(ctx context.Context, now time.Time) error {
 	}
 	for _, id := range users {
 		if err := s.sendDigest(ctx, c, site, id); errors.Is(err, mail.ErrRecipient) {
-			log.Printf("e-mail au compte %d : %v", id, err)
+			log.Printf("email to account %d: %v", id, err)
 		} else if err != nil {
 			s.mailDown.Store(true)
 			return err
@@ -177,7 +177,7 @@ func (s *Server) sendDigest(ctx context.Context, c mail.Config, site string, use
 		if err := c.Send(ctx, email, subject, text); err != nil && !errors.Is(err, mail.ErrRecipient) {
 			return err
 		} else if err != nil {
-			defer log.Printf("e-mail au compte %d : %v", userID, err)
+			defer log.Printf("email to account %d: %v", userID, err)
 		}
 	}
 	_, err = s.DB.Exec(ctx, `DELETE FROM notifications WHERE id = ANY($1)`, ids)

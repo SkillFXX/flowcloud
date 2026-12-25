@@ -1,4 +1,4 @@
-# Services de développement (écoutent en local uniquement).
+# Development services (listening locally only).
 name: flowcloud-dev
 services:
   db:
@@ -13,18 +13,18 @@ services:
       test: ["CMD", "pg_isready", "-U", "flowcloud"]
       interval: 2s
       retries: 30
-  # Extraction de texte et OCR (Tesseract) pour la recherche.
+  # Text extraction and OCR (Tesseract) for search.
   tika:
     image: apache/tika:latest-full
-    command: ["-c", "/tika-config.json"] # langues de l'OCR
+    command: ["-c", "/tika-config.json"] # OCR languages
     volumes: ["./tika-config.json:/tika-config.json:ro"]
     ports: ["127.0.0.1:9998:9998"]
     mem_limit: 1536m
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx768m"
       OMP_THREAD_LIMIT: "1"
-  # FlowCloud lui-même, avec libvips et FFmpeg (« make run »). Réseau de la machine :
-  # le reverse proxy y accède, et le premier compte reste réservé à localhost.
+  # FlowCloud itself, with libvips and FFmpeg ("make run"). Host network:
+  # the reverse proxy can reach it.
   app:
     image: flowcloud-tools
     build: {context: ., dockerfile: Dockerfile.dev}

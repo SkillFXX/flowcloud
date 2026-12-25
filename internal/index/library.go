@@ -92,7 +92,7 @@ func (x *Indexer) moveOwner(ctx context.Context, owner int64, list []library) (e
 		}
 		for i := len(done) - 1; i >= 0; i-- {
 			if back := os.Rename(done[i].to, done[i].from); back != nil {
-				log.Printf("photos : %q n'a pas pu être remis en place : %v", done[i].to, back)
+				log.Printf("photos: could not move %q back: %v", done[i].to, back)
 			}
 		}
 		if created != "" {
@@ -192,7 +192,7 @@ func (x *Indexer) moveOwner(ctx context.Context, owner int64, list []library) (e
 		return err
 	}
 	for _, r := range done {
-		log.Printf("photos : %q déplacé vers %q", r.from, r.to)
+		log.Printf("photos: moved %q to %q", r.from, r.to)
 	}
 	for _, dir := range empty {
 		os.RemoveAll(dir) // vérifié plus haut : que des dossiers vides

@@ -119,7 +119,7 @@ func writeZip(w http.ResponseWriter, r *http.Request, title string, roots []stri
 	if err != nil {
 		// L'envoi a commencé : couper la connexion pour que l'archive tronquée ne passe pas
 		// pour complète.
-		log.Print("zip : ", err)
+		log.Print("zip: ", err)
 		panic(http.ErrAbortHandler)
 	}
 	return nil

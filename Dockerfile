@@ -15,10 +15,11 @@ COPY internal/ internal/
 COPY web/*.go web/
 COPY web/src/locales web/src/locales
 COPY --from=web /src/web/build web/build
-# Le commit installé, pour signaler les mises à jour (vide si le code ne vient pas de git).
+# Le commit installé et sa date, pour afficher la version et signaler les mises à jour (vide si le code ne vient pas de git).
 RUN --mount=type=bind,target=/context \
     revision=$(git -c safe.directory=/context -C /context rev-parse HEAD 2>/dev/null || true) \
-    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.revision=$revision" -o /flowcloud ./cmd/flowcloud
+    && released=$(git -c safe.directory=/context -C /context log -1 --format=%cI 2>/dev/null || true) \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.revision=$revision -X main.released=$released" -o /flowcloud ./cmd/flowcloud
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \

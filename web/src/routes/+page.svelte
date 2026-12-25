@@ -95,7 +95,7 @@
 		drawer = false;
 		if (status?.user) {
 			api('GET', '/storage').then((d) => (disk = d), () => {});
-			api('GET', '/shared-with-me').then((list) => (received = list), (e) => (error = e.message));
+			api('GET', '/shared-with-me').then((list) => (received = list), () => {}); // une coupure ne doit pas effacer l'interface
 			loadPins().catch(() => {});
 		}
 	});

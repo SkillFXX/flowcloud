@@ -6,16 +6,22 @@ import "runtime/debug"
 // dans le dépôt le trouve toute seule. Vide : pas de vérification des mises à jour.
 var revision string
 
-func installed() string {
+// released est la date de ce commit (RFC 3339), fixée de la même façon.
+var released string
+
+func installed() (commit, date string) {
 	if revision != "" {
-		return revision
+		return revision, released
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
-			if s.Key == "vcs.revision" {
-				return s.Value
+			switch s.Key {
+			case "vcs.revision":
+				commit = s.Value
+			case "vcs.time":
+				date = s.Value
 			}
 		}
 	}
-	return ""
+	return commit, date
 }

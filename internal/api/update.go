@@ -19,6 +19,19 @@ type update struct {
 	Available bool   `json:"available"`
 	Count     int    `json:"count"` // changements publiés depuis la version installée
 	URL       string `json:"url"`
+	Current   bool   `json:"current"` // rien de plus récent n'est publié
+}
+
+// installedVersion : ce qui est installé, connu même sans vérification des mises à jour.
+type installedVersion struct {
+	update
+	Revision   string `json:"revision"`
+	Released   string `json:"released"`
+	Repository string `json:"repository"`
+}
+
+func (s *Server) installedVersion(u update) installedVersion {
+	return installedVersion{update: u, Revision: s.Revision, Released: s.Released, Repository: "https://github.com/" + repository}
 }
 
 type updateCache struct {
@@ -35,7 +48,7 @@ func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request, _ user) err
 		return err
 	}
 	if !enabled || s.Revision == "" {
-		return writeJSON(w, http.StatusOK, update{})
+		return writeJSON(w, http.StatusOK, s.installedVersion(update{}))
 	}
 	c := &s.updates
 	c.mu.Lock()
@@ -48,7 +61,7 @@ func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request, _ user) err
 			c.until = time.Now().Add(time.Hour)
 		}
 	}
-	return writeJSON(w, http.StatusOK, c.value)
+	return writeJSON(w, http.StatusOK, s.installedVersion(c.value))
 }
 
 func (s *Server) compare(ctx context.Context) (update, error) {
@@ -84,6 +97,6 @@ func (s *Server) compare(ctx context.Context) (update, error) {
 		return update{}, err
 	}
 	// « ahead » : main est en avance sur la version installée.
-	return update{Available: out.Status == "ahead", Count: out.AheadBy,
+	return update{Available: out.Status == "ahead", Current: out.Status == "identical", Count: out.AheadBy,
 		URL: "https://github.com/" + repository + "/compare/" + s.Revision + "...main"}, nil
 }

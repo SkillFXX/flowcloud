@@ -2,12 +2,16 @@
 	import { t } from './i18n.svelte.js';
 	// Les réglages d'une rubrique. `settings` est commun à toutes : Admin.svelte l'enregistre.
 	import { Mail, RefreshCw } from '@lucide/svelte';
-	import { api } from './api.js';
+	import { api, formatDate } from './api.js';
 	import ModuleCard from './ModuleCard.svelte';
 	import UpdateNotice from './UpdateNotice.svelte';
 
 	let { section, settings, modules, queue, save, notify } = $props();
 	let models = $state([]);
+	let version = $state(null);
+	$effect(() => {
+		if (section === 'updates' && !version) api('GET', '/update').then((v) => (version = v), () => {});
+	});
 	const presets = {
 		ollama: 'http://ollama:11434/v1',
 		gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -153,6 +157,18 @@
 	</section>
 {:else if section === 'updates'}
 	<section class="card">
+		{#if version}
+			<div class="setting">
+				<span>{t('update.version')}</span>
+				{#if version.current}<span class="badge on">{t('update.current')}</span>{/if}
+				{#if version.revision}
+					<a href="{version.repository}/commit/{version.revision}" target="_blank" rel="noreferrer">{version.revision.slice(0, 7)}{version.released ? ` · ${formatDate(version.released)}` : ''}</a>
+				{:else}
+					<span class="muted">{t('update.unknown')}</span>
+				{/if}
+			</div>
+			<div class="setting"><span>{t('update.source')}</span><a href={version.repository} target="_blank" rel="noreferrer">{version.repository.replace('https://', '')}</a></div>
+		{/if}
 		<label class="setting"><span>{t('processing.update_check')}</span><input type="checkbox" role="switch" bind:checked={settings.updateCheck} /></label>
 	</section>
 	<UpdateNotice />

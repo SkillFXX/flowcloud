@@ -22,7 +22,7 @@ func TestUpdateCheck(t *testing.T) {
 	admin := newClient()
 	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": "test-password-123"})
 	for range 2 {
-		if out := admin.want(200, "GET", "/api/update", nil); !strings.Contains(out, `"available":true,"count":3`) {
+		if out := admin.want(200, "GET", "/api/update", nil); !strings.Contains(out, `"available":true,"count":3`) || !strings.Contains(out, `"revision":"abc123"`) || !strings.Contains(out, `"repository":"https://github.com/`) {
 			t.Errorf("mise à jour : %s", out)
 		}
 	}

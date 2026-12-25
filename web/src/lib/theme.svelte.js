@@ -8,6 +8,7 @@ export function applyTheme(choice) {
 	theme.choice = choice;
 	theme.shown = choice === 'auto' ? (system.matches ? 'light' : 'dark') : choice;
 	document.documentElement.dataset.theme = theme.shown;
+	document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 	localStorage.setItem('theme', choice); // lu par app.html avant l'affichage
 }
 system.addEventListener('change', () => applyTheme(theme.choice));

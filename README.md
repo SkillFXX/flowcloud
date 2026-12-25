@@ -103,6 +103,15 @@ précédentes pendant 30 jours (20 au plus par fichier) : menu du fichier → D�
 Administration → Stockage. Les versions comptent dans le quota, mais les plus anciennes s'effacent d'elles-mêmes si
 la place manque. Une modification faite directement sur le disque ne crée pas de version.
 
+## Installer l'application
+
+FlowCloud s'installe comme une application, sur ordinateur et sur téléphone. Il faut être en HTTPS.
+
+- Edge, Chrome : Paramètres → Préférences → « Installer FlowCloud », ou le menu du navigateur.
+- iPhone, iPad : dans Safari, Partager → « Sur l'écran d'accueil ».
+
+Les fichiers restent en ligne : sans connexion, ils ne s'ouvrent pas.
+
 ## WebDAV
 
 Désactivé par défaut. Une fois activé (Administration → Connexion et accès), chacun monte ses fichiers

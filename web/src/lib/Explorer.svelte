@@ -20,6 +20,7 @@
 	let selected = $state([]);
 	let error = $state('');
 	let loading = $state(true);
+	let offline = $state(false); // serveur injoignable : on propose de réessayer
 	let dialog = $state(null); // { type, ... }
 	let menu = $state(null); // { x, y, items }
 	let dragging = $state(false); // fichiers venus de l'ordinateur
@@ -73,8 +74,11 @@
 			loadPins().catch(() => {}); // un dossier déplacé ou supprimé peut être épinglé
 			if (details && !list.some((e) => e.name === details)) details = null;
 			error = '';
+			offline = false;
 		} catch (e) {
-			entries = [];
+			if (s !== space.id || p !== path) return;
+			offline = !!e.offline;
+			if (!offline) entries = [];
 			error = e.message;
 		}
 		loading = false;
@@ -86,6 +90,9 @@
 		selected = [];
 		moving = [];
 		details = null;
+		// La liste du dossier quitté ne doit pas rester cliquable : ses noms seraient ajoutés au nouveau chemin.
+		entries = [];
+		error = '';
 		loading = true;
 		refresh();
 	});
@@ -545,7 +552,7 @@
 <input bind:this={filePicker} type="file" multiple hidden onchange={picked} />
 <input bind:this={dirPicker} type="file" webkitdirectory hidden onchange={picked} />
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} ononline={refresh} />
 
 <div class="explorer">
 	<div class="bar">
@@ -595,7 +602,7 @@
 		</div>
 	</div>
 
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}<p class="error" role="alert">{error}{#if offline} <button onclick={refresh}>{t('common.retry')}</button>{/if}</p>{/if}
 
 	<div class="main">
 	<section
@@ -609,6 +616,7 @@
 		oncontextmenu={(e) => canWrite && showMenu(e, sections(newItems(), [pasteItem(path)]))}
 	>
 		<FileList {items} {selected} onopen={open} ontoggle={(it) => toggle(it.name)} actions={entryActions} {row} />
+		{#if loading}<p class="muted late">{t('common.loading')}</p>{/if}
 		{#if !entries.length && !loading && !error}
 			<div class="empty muted">
 				<FolderPlus size={44} />
@@ -709,6 +717,15 @@
 {/if}
 
 <style>
+	/* Un dossier s'ouvre d'habitude aussitôt : pas de message qui clignote. */
+	.late {
+		animation: late 0.5s step-end;
+	}
+	@keyframes late {
+		from {
+			opacity: 0;
+		}
+	}
 	.summary {
 		white-space: pre-wrap;
 	}

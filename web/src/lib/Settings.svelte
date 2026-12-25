@@ -4,6 +4,7 @@
 	import { loadPeople } from './people.svelte.js';
 	import { theme, chooseTheme } from './theme.svelte.js';
 	import { t, i18n, languages, setLocale } from './i18n.svelte.js';
+	import { pwa, install } from './pwa.svelte.js';
 	import Avatar from './Avatar.svelte';
 
 	let { user, tab, navigate, onchange } = $props();
@@ -144,6 +145,9 @@
 				{#each languages as lang (lang.code)}<option value={lang.code}>{lang.name}</option>{/each}
 			</select>
 		</label>
+		{#if pwa.prompt}
+			<div class="field">{t('settings.app')}<button type="button" onclick={install}>{t('settings.install')}</button></div>
+		{/if}
 		{#if features.mail && mail}
 			<fieldset>
 				<legend>{t('settings.mail')}</legend>

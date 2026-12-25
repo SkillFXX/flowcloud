@@ -50,7 +50,8 @@ func main() {
 	}
 	go indexer.Run(ctx)
 
-	app := &api.Server{Changed: indexer.Kick, Revision: installed(), ContentState: indexer.State, DB: pool, Store: store, Web: web.Files(), Locales: web.Locales(), Secure: os.Getenv("FLOWCLOUD_SECURE") == "1",
+	commit, date := installed()
+	app := &api.Server{Changed: indexer.Kick, Revision: commit, Released: date, ContentState: indexer.State, DB: pool, Store: store, Web: web.Files(), Locales: web.Locales(), Secure: os.Getenv("FLOWCLOUD_SECURE") == "1",
 		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), InternalURL: os.Getenv("ONLYOFFICE_INTERNAL_URL"), Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
 			PublicURL: os.Getenv("FLOWCLOUD_PUBLIC_URL")}}
 	go app.Housekeep(ctx)

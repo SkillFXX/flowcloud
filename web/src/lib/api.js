@@ -15,11 +15,10 @@ async function check(res) {
 }
 
 export async function api(method, url, body) {
+	const sent = fetch('/api' + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	const res = await check(
-		await fetch('/api' + url, {
-			method,
-			headers,
-			body: body === undefined ? undefined : JSON.stringify(body)
+		await sent.catch(() => {
+			throw Object.assign(new Error(t('error.offline')), { offline: true });
 		})
 	);
 	return res.headers.get('Content-Type')?.startsWith('application/json') ? res.json() : null;

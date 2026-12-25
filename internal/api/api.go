@@ -43,6 +43,7 @@ type Server struct {
 	Changed func()
 	// Revision est le commit installé ; GitHub remplace l'adresse de son API dans les tests.
 	Revision string
+	Released string // date de ce commit
 	GitHub   string
 
 	updates updateCache

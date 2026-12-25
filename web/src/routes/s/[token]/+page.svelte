@@ -36,6 +36,7 @@
 	$effect(() => {
 		base;
 		path;
+		entries = []; // les noms du dossier quitté ne valent plus
 		load();
 	});
 

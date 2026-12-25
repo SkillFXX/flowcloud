@@ -53,7 +53,7 @@ identifiants de code en anglais.
   `users.username` est un identifiant interne définitif, tiré de l'adresse, qui nomme les dossiers
   sur le disque et n'est pas montré. L'annuaire ne montre pas les adresses aux autres.
 - « Rescanner » n'existe que dans l'administration. Les envois sont suivis
-  en bas à droite ; une vignette pas encore prête est un squelette animé, sans compteur.
+  en bas à droite (`Transfers.svelte` : réductible, temps restant, se ferme seul sauf échec) ; une vignette pas encore prête est un squelette animé, sans compteur.
 - Les fichiers s'ouvrent dans la même fenêtre (`/edit`), avec une flèche de retour. Un fichier qui n'est
   ni bureautique, ni image, ni vidéo, ni PDF est ouvert dans l'éditeur de code (CodeMirror, coloration
   selon l'extension, Ctrl+S) s'il est du texte UTF-8 de moins de 2 Mio (`PUT /spaces/{space}/text`).

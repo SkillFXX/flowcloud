@@ -45,6 +45,24 @@ const CHUNK = 8 * 1024 * 1024;
 const b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
 // Envoi par morceaux (protocole tus) : après une coupure, on reprend où on en était.
+// fetch ne dit pas où en est un envoi : XMLHttpRequest, si, et la barre avance dans un même morceau.
+function patch(url, offset, body, onProgress) {
+	return new Promise((resolve, reject) => {
+		const x = new XMLHttpRequest();
+		x.open('PATCH', url);
+		for (const [k, v] of Object.entries({ ...headers, 'Upload-Offset': String(offset), 'Content-Type': 'application/offset+octet-stream' })) x.setRequestHeader(k, v);
+		x.upload.onprogress = (e) => onProgress(Math.min(e.loaded, body.size));
+		x.onerror = x.onabort = x.ontimeout = () => reject(new Error(t('error.offline')));
+		x.onload = () => {
+			const empty = x.status === 204 || x.status === 304;
+			const res = new Response(empty ? null : x.responseText, { status: x.status, headers: { 'Upload-Offset': x.getResponseHeader('Upload-Offset') ?? '' } });
+			Object.defineProperty(res, 'url', { value: x.responseURL }); // lu par check
+			resolve(res);
+		};
+		x.send(body);
+	});
+}
+
 export async function upload(space, directory, file, onProgress, replace = false) {
 	const created = await check(
 		await fetch(`/api/spaces/${space}/uploads`, {
@@ -61,17 +79,7 @@ export async function upload(space, directory, file, onProgress, replace = false
 	let failures = 0;
 	while (offset < file.size) {
 		try {
-			const res = await check(
-				await fetch(url, {
-					method: 'PATCH',
-					headers: {
-						...headers,
-						'Upload-Offset': String(offset),
-						'Content-Type': 'application/offset+octet-stream'
-					},
-					body: file.slice(offset, offset + CHUNK)
-				})
-			);
+			const res = await check(await patch(url, offset, file.slice(offset, offset + CHUNK), (n) => onProgress(offset + n)));
 			offset = Number(res.headers.get('Upload-Offset'));
 			failures = 0;
 			onProgress(offset);

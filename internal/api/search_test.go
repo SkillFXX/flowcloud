@@ -88,6 +88,17 @@ func TestSearch(t *testing.T) {
 	if got := find(alice, "electricites"); len(got) != 2 || !strings.Contains(got[0].Snippet, "\x01") {
 		t.Errorf("recherche dans le contenu : %+v", got)
 	}
+	// « Contenu » seul ignore les noms ; et pas d'extrait quand seul le nom répond.
+	for query, want := range map[string]int{"q=facture&fields=content": 0, "q=electricite&fields=content": 2} {
+		var out []result
+		json.Unmarshal([]byte(alice.want(200, "GET", "/api/search?"+query, nil)), &out)
+		if len(out) != want {
+			t.Errorf("%s : %+v", query, out)
+		}
+	}
+	if got := find(alice, "factu"); len(got) != 1 || got[0].Snippet != "" {
+		t.Errorf("extrait sans mot trouvé : %+v", got)
+	}
 	// Un début de mot suffit, dans le contenu aussi.
 	if got := find(alice, "électri"); len(got) != 2 {
 		t.Errorf("début de mot : %+v", got)

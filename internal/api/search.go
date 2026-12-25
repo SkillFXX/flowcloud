@@ -131,7 +131,8 @@ func searchQuery(fields map[string]bool) string {
 			inName = `false`
 		}
 		if fields["content"] {
-			inContent = `tsv @@ query`
+			// Le nom est aussi dans l'index, avec le poids A : on ne garde que le texte du document.
+			inContent = `(tsv @@ query AND ts_filter(tsv, '{d}') @@ query)`
 		}
 	}
 	return `WITH q AS (SELECT websearch_to_tsquery('fc_fr', $4) || to_tsquery('fc_fr', $5) AS query,
@@ -153,7 +154,7 @@ func searchQuery(fields map[string]bool) string {
 			ORDER BY score DESC, mtime DESC, path LIMIT ` + strconv.Itoa(maxResults) + `)
 	SELECT path, is_dir, inode, score, CASE WHEN ` + strconv.FormatBool(inContent != "false") + ` AND content <> '' AND tsv @@ query
 		THEN ts_headline('fc_fr', left(content, 100000), query,
-			E'StartSel=\x01, StopSel=\x02, MaxFragments=2, MaxWords=18, MinWords=8, FragmentDelimiter=" … "') ELSE '' END
+			E'StartSel=\x01, StopSel=\x02, MaxFragments=1, MaxWords=26, MinWords=12, FragmentDelimiter=" … "') ELSE '' END
 	FROM best, q ORDER BY score DESC, mtime DESC, path`
 }
 
@@ -278,7 +279,11 @@ func (s *Server) collect(ctx context.Context, sc scope, query string, args ...an
 			return nil, err
 		}
 		if res, ok := sc.result(p, inode); ok {
-			res.Snippet, res.score = snippet, score
+			res.score = score
+			// Sans mot trouvé dans le texte (c'est le nom qui répond), l'extrait n'apprend rien.
+			if strings.Contains(snippet, "\x01") {
+				res.Snippet = snippet
+			}
 			out = append(out, res)
 		}
 	}

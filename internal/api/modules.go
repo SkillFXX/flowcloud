@@ -146,7 +146,7 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
+	return map[string]string{"office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "mail": s.mailState(ctx), "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
 }
 
 func (s *Server) turnstileState(ctx context.Context) string {

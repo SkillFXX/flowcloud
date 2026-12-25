@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -637,20 +636,8 @@ func (d *davDir) Readdir(count int) ([]fs.FileInfo, error) {
 
 // sharedFolderName lit le nom du dossier des partages dans la langue du compte, à défaut en français.
 func (s *Server) sharedFolderName(language string) string {
-	for _, code := range []string{language, "fr"} {
-		if s.Locales == nil || !languageCode.MatchString(code) {
-			continue
-		}
-		raw, err := fs.ReadFile(s.Locales, code+".json")
-		if err != nil {
-			continue
-		}
-		var texts map[string]string
-		if json.Unmarshal(raw, &texts) == nil {
-			if name := strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-").Replace(texts["webdav.shared_folder"])); name != "" {
-				return name
-			}
-		}
+	if name := strings.NewReplacer("/", "-", "\\", "-").Replace(s.texts(language)("webdav.shared_folder")); name != "" {
+		return name
 	}
 	return davShared
 }

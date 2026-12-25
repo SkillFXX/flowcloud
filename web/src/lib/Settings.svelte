@@ -107,6 +107,12 @@
 		setLocale(code);
 	}
 
+	let mail = $state(null);
+	$effect(() => {
+		if (current === 'preferences' && features.mail && !mail) api('GET', '/account/mail').then((m) => (mail = m), () => {});
+	});
+	const saveMail = () => run(() => api('PUT', '/account/mail', mail), t('settings.mail_saved'));
+
 	const themes = [
 		['auto', t('settings.theme_auto')],
 		['light', t('settings.theme_light')],
@@ -142,6 +148,13 @@
 				{#each languages as lang (lang.code)}<option value={lang.code}>{lang.name}</option>{/each}
 			</select>
 		</label>
+		{#if features.mail && mail}
+			<fieldset>
+				<legend>{t('settings.mail')}</legend>
+				<label class="check"><input type="checkbox" bind:checked={mail.shares} onchange={saveMail} /> {t('settings.mail_shares')}</label>
+				<label class="check"><input type="checkbox" bind:checked={mail.changes} onchange={saveMail} /> {t('settings.mail_changes')}</label>
+			</fieldset>
+		{/if}
 		{#if features.webdav}
 			<label class="field">{t('settings.webdav')}
 				<input type="text" readonly value={`${location.origin}/dav/`} onfocus={(e) => e.currentTarget.select()} />
@@ -187,6 +200,10 @@
 {/if}
 
 <style>
+	.check {
+		display: block;
+		margin-top: 0.4rem;
+	}
 	nav {
 		display: flex;
 		gap: 0.4rem;

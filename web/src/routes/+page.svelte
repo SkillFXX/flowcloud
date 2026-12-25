@@ -69,6 +69,7 @@
 			features.webdav = !!status.webdav;
 			features.ai = !!status.ai;
 			features.draw = !!status.draw;
+			features.mail = !!status.mail;
 			if (status.user) {
 				applyTheme(status.user.theme);
 				setLocale(status.user.language);

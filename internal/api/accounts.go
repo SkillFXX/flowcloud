@@ -109,6 +109,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured,
 		"webdav":  s.webdavOn(r.Context()),
 		"draw":    s.drawOn(r.Context()),
+		"mail":    s.mailState(r.Context()) != stateUnconfigured,
 		"ai":      s.aiState(r.Context()) == stateOK && s.aiOn(r.Context())}
 	if site, _, on := s.turnstile(r.Context()); on {
 		out["turnstile"] = site

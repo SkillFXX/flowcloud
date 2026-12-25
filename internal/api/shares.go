@@ -309,6 +309,7 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 		label = "un lien public"
 	}
 	s.record(r.Context(), sp.ID, p, u.ID, "shared", label)
+	s.notifyShare(r.Context(), sp.ID, p, u.ID, target, targetGroup)
 	w.WriteHeader(http.StatusCreated)
 	return nil
 }

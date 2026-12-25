@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/jackc/pgx/v5"
@@ -49,6 +50,7 @@ type Server struct {
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
 	// duplicates : recherche de doublons de chaque personne (identifiant -> *dupJob).
 	duplicates sync.Map
+	mailDown   atomic.Bool // le dernier envoi d'e-mails a échoué
 	// tree garde cohérents le disque et les chemins des partages pendant un déplacement.
 	tree      sync.Mutex
 	secretKey sync.Once
@@ -158,6 +160,8 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/account", s.getProfile)
 	auth("PUT /api/account", s.setProfile)
 	auth("PUT /api/account/preferences", s.setPreferences)
+	auth("GET /api/account/mail", s.getMailChoices)
+	auth("PUT /api/account/mail", s.setMailChoices)
 	auth("PUT /api/account/avatar", s.setAvatar)
 	auth("DELETE /api/account/avatar", s.removeAvatar)
 	auth("GET /api/avatar/{username}", s.avatar)
@@ -186,6 +190,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /api/settings", s.getSettings)
 	admin("PUT /api/settings", s.setSettings)
 	admin("POST /api/reindex", s.reindex)
+	admin("POST /api/mail/test", s.testMail)
 	admin("GET /api/update", s.checkUpdate)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

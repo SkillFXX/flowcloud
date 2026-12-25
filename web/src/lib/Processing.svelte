@@ -2,7 +2,7 @@
 	import { t } from './i18n.svelte.js';
 	// Traitement en arrière-plan : ce qui attend, et la part du processeur qu'il peut prendre.
 	import { onMount } from 'svelte';
-	import { RefreshCw } from '@lucide/svelte';
+	import { Mail, RefreshCw } from '@lucide/svelte';
 	import { api } from './api.js';
 
 	let settings = $state(null);
@@ -33,7 +33,7 @@
 	}
 	async function loadModels() {
 		try {
-			const { turnstileSecretSet, aiKeySet, ...values } = settings;
+			const { turnstileSecretSet, aiKeySet, mailPasswordSet, ...values } = settings;
 			await api('PUT', '/settings', values);
 			models = await api('GET', '/ai/models');
 			if (settings.aiKey) {
@@ -41,6 +41,16 @@
 				settings.aiKeySet = true;
 			}
 			message = { text: '', error: false };
+		} catch (e) {
+			fail(e);
+		}
+	}
+	async function testMail() {
+		try {
+			const { turnstileSecretSet, aiKeySet, mailPasswordSet, ...values } = settings;
+			await api('PUT', '/settings', values);
+			await api('POST', '/mail/test');
+			message = { text: t('module.mail_sent'), error: false };
 		} catch (e) {
 			fail(e);
 		}
@@ -80,8 +90,10 @@
 			if (first) {
 				rest.turnstileSecret = '';
 				rest.aiKey = '';
+				rest.mailPassword = '';
+				rest.siteURL ||= location.origin; // pour les liens des e-mails
 				settings = rest;
-				initial = { office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw };
+				initial = { office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw, mail: rest.mail };
 			}
 			first = false;
 		};
@@ -92,12 +104,12 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { turnstileSecretSet, aiKeySet, ...values } = settings;
+		const { turnstileSecretSet, aiKeySet, mailPasswordSet, ...values } = settings;
 		try {
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['office', 'content', 'webdav', 'ai', 'draw'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['office', 'content', 'webdav', 'ai', 'draw', 'mail'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -131,6 +143,39 @@
 			<label><input type="checkbox" bind:checked={settings.webdav} /> {t('module.webdav')}</label>
 			{#if modules.webdav && modules.webdav !== 'ok'}<span class="muted">{stateOf('webdav')}</span>{/if}
 		</div>
+
+		<div class="module">
+			<label><input type="checkbox" bind:checked={settings.mail} /> {t('module.mail')}</label>
+			{#if settings.mail && modules.mail && modules.mail !== 'ok'}<span class="muted">{stateOf('mail')}</span>{/if}
+		</div>
+		{#if settings.mail}
+			<label class="field">{t('module.mail_host')}
+				<input type="text" autocomplete="off" placeholder="smtp.example.com" bind:value={settings.mailHost} />
+			</label>
+			<label class="field">{t('module.mail_security')}
+				<select bind:value={settings.mailSecurity} onchange={(e) => (settings.mailPort = { starttls: 587, tls: 465, none: 25 }[e.currentTarget.value])}>
+					<option value="starttls">STARTTLS</option>
+					<option value="tls">TLS</option>
+					<option value="none">{t('module.mail_plain')}</option>
+				</select>
+			</label>
+			<label class="field">{t('module.mail_port')}
+				<input type="number" min="1" max="65535" required bind:value={settings.mailPort} />
+			</label>
+			<label class="field">{t('module.mail_user')}
+				<input type="text" autocomplete="off" bind:value={settings.mailUser} />
+			</label>
+			<label class="field">{t('module.mail_password')}
+				<input type="password" autocomplete="new-password" placeholder={settings.mailPasswordSet ? t('module.turnstile_saved') : ''} bind:value={settings.mailPassword} />
+			</label>
+			<label class="field">{t('module.mail_from')}
+				<input type="text" autocomplete="off" placeholder="FlowCloud <cloud@example.com>" bind:value={settings.mailFrom} />
+			</label>
+			<label class="field">{t('module.site_url')}
+				<input type="url" autocomplete="off" bind:value={settings.siteURL} />
+			</label>
+			<button type="button" onclick={testMail}><Mail size={17} />{t('module.mail_test')}</button>
+		{/if}
 
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.turnstile} /> {t('module.turnstile')}</label>

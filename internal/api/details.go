@@ -24,6 +24,11 @@ func (s *Server) record(ctx context.Context, space int64, path string, userID in
 	}
 	if userID != 0 && (action == "uploaded" || action == "edited" || action == "created") {
 		s.markOpened(ctx, userID, space, path)
+		kind := "added"
+		if action == "edited" {
+			kind = "changed"
+		}
+		s.notifyChange(ctx, space, path, userID, kind)
 	}
 }
 

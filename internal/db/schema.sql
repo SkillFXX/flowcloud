@@ -219,3 +219,27 @@ CREATE TABLE IF NOT EXISTS marks (
 CREATE INDEX IF NOT EXISTS marks_user ON marks (user_id, space_id, path);
 -- Empreinte du contenu, calculée seulement pour départager des fichiers de même taille (doublons).
 ALTER TABLE index_files ADD COLUMN IF NOT EXISTS hash text NOT NULL DEFAULT '';
+
+-- E-mails (serveur SMTP choisi par l'administrateur). Le mot de passe ne quitte jamais le serveur.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail boolean NOT NULL DEFAULT false;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_host text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_port int NOT NULL DEFAULT 587;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_security text NOT NULL DEFAULT 'starttls'; -- starttls, tls, none
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_user text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_password text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS mail_from text NOT NULL DEFAULT '';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS site_url text NOT NULL DEFAULT ''; -- pour les liens des e-mails
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mail_shares boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mail_changes boolean NOT NULL DEFAULT true;
+-- Ce qu'il reste à annoncer à chacun ; vidé à l'envoi.
+CREATE TABLE IF NOT EXISTS notifications (
+    id       bigserial PRIMARY KEY,
+    user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    actor_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    kind     text NOT NULL, -- shared, added, changed
+    first_at timestamptz NOT NULL DEFAULT now(),
+    last_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, space_id, path);

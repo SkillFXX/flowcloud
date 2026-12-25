@@ -26,6 +26,14 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Modules            map[string]string `json:"modules"` // état du service de chaque module
 		TrashDays          int               `json:"trashDays"`
 		VersionDays        int               `json:"versionDays"`
+		Mail               bool              `json:"mail"`
+		MailHost           string            `json:"mailHost"`
+		MailPort           int               `json:"mailPort"`
+		MailSecurity       string            `json:"mailSecurity"`
+		MailUser           string            `json:"mailUser"`
+		MailPasswordSet    bool              `json:"mailPasswordSet"`
+		MailFrom           string            `json:"mailFrom"`
+		SiteURL            string            `json:"siteURL"`
 		Queue              struct {
 			Documents int `json:"documents"`
 			Failed    int `json:"failed"`
@@ -46,6 +54,10 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if err != nil {
 		return err
 	}
+	if err := s.DB.QueryRow(r.Context(), `SELECT mail, mail_host, mail_port, mail_security, mail_user, mail_password <> '', mail_from, site_url FROM settings`).
+		Scan(&out.Mail, &out.MailHost, &out.MailPort, &out.MailSecurity, &out.MailUser, &out.MailPasswordSet, &out.MailFrom, &out.SiteURL); err != nil {
+		return err
+	}
 	out.Modules = s.moduleStates(r.Context())
 	q := &out.Queue
 	if err := s.DB.QueryRow(r.Context(), `SELECT
@@ -60,6 +72,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) error {
 	var in struct {
 		index.Settings
+		mailInput
 		Office          *bool   `json:"office"` // absent : inchangé
 		WebDAV          *bool   `json:"webdav"`
 		Draw            *bool   `json:"draw"`
@@ -85,6 +98,9 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 			return errBadInput
 		}
 	}
+	if err := in.mailInput.check(); err != nil {
+		return err
+	}
 	if in.AIProvider != nil && !slices.Contains([]string{"ollama", "gemini", "openai", "custom"}, strings.TrimSpace(*in.AIProvider)) {
 		return errBadInput
 	}
@@ -108,6 +124,9 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		trash_days = COALESCE($17, trash_days), version_days = COALESCE($18, version_days)`,
 		in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
 		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays); err != nil {
+		return err
+	}
+	if err := s.saveMail(r.Context(), in.mailInput); err != nil {
 		return err
 	}
 	s.forgetChoices()

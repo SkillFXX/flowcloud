@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
-	"strconv"
 )
 
 // Les outils reconnaissent un format à son contenu, pas à son nom : un « .jpg » qui contient du
@@ -34,16 +32,11 @@ func isPicture(file string) error {
 	return fmt.Errorf("le contenu n'est pas celui d'une image")
 }
 
-// videoInput : FFmpeg ne lit que de vrais conteneurs vidéo, depuis des fichiers. Il refuse ainsi
-// les listes de lecture, qui désigneraient d'autres fichiers ou des adresses réseau.
-var videoInput = []string{"-protocol_whitelist", "file", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts"}
-
-// Le dernier élément de after est le fichier produit : le nombre de cœurs de l'encodeur le précède.
-func input(before []string, file string, after ...string) []string {
-	var threads []string
-	if n := Threads.Load(); n > 0 {
-		threads = []string{"-threads", strconv.Itoa(int(n))}
-	}
-	args := slices.Concat(before, threads, videoInput, []string{"-i", file})
-	return slices.Concat(args, after[:len(after)-1], threads, after[len(after)-1:])
+// frameArgs extrait la première image d'une vidéo. FFmpeg ne lit que de vrais conteneurs vidéo, depuis
+// des fichiers : il refuse ainsi les listes de lecture, qui désigneraient d'autres fichiers ou des
+// adresses réseau.
+func frameArgs(file, dst string) []string {
+	return []string{"-v", "error", "-y", "-threads", threads, "-protocol_whitelist", "file",
+		"-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts", "-i", file,
+		"-frames:v", "1", "-threads", threads, dst}
 }

@@ -5,8 +5,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
-		HardDrive, Image, LogOut, Menu as MenuIcon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Trash2,
-		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Images
+		HardDrive, LogOut, Menu as MenuIcon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Trash2,
+		UsersRound, House, X, EllipsisVertical, PinOff, Folder
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { busy, primary } from '#lib/keys.js';
@@ -14,8 +14,6 @@
 	import Login from '#lib/Login.svelte';
 	import Logo from '#lib/Logo.svelte';
 	import Menu from '#lib/Menu.svelte';
-	import Modal from '#lib/Modal.svelte';
-	import GalleryShare from '#lib/GalleryShare.svelte';
 	import Explorer from '#lib/Explorer.svelte';
 	import Trash from '#lib/Trash.svelte';
 	import Settings from '#lib/Settings.svelte';
@@ -26,7 +24,6 @@
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
 	import Search from '#lib/Search.svelte';
-	import PhotoLibrary from '#lib/PhotoLibrary.svelte';
 
 	let status = $state(null);
 	let spaces = $state([]);
@@ -35,8 +32,6 @@
 	let error = $state('');
 	let drawer = $state(false);
 	let menu = $state(null);
-	let sharing = $state(null); // galerie dont la fenêtre de partage est ouverte
-	let creating = $state(null); // { name, error }
 	let searchInput = $state();
 
 	const params = $derived(page.url.searchParams);
@@ -46,7 +41,7 @@
 
 	// « Ce dossier » : le dossier affiché et ses sous-dossiers. Proposé dans l'explorateur, et sur la page
 	// des résultats d'une recherche déjà limitée à un dossier.
-	const hereKey = $derived(view === 'shared' && incoming?.dir ? `p${incoming.id}` : view === 'files' && space?.kind === 'files' ? String(space.id) : '');
+	const hereKey = $derived(view === 'shared' && incoming?.dir ? `p${incoming.id}` : view === 'files' && space ? String(space.id) : '');
 	const searchedIn = $derived(params.get('in') || '');
 	let where = $state('all');
 	$effect(() => {
@@ -62,13 +57,12 @@
 		else if (where === 'here' && searchedIn) Object.assign(query, { in: searchedIn, inpath: params.get('inpath') || '' });
 		goto(`?${new URLSearchParams(query)}`);
 	}
-	const space = $derived(spaces.find((s) => s.id === Number(params.get('space'))) ?? spaces.find((s) => s.kind === 'files'));
+	const space = $derived(spaces.find((s) => s.id === Number(params.get('space'))) ?? spaces[0]);
 
 	async function load() {
 		try {
 			status = await api('GET', '/status');
 			features.office = status.office;
-			features.photos = status.photos !== false;
 			features.content = status.content !== false;
 			features.webdav = !!status.webdav;
 			features.ai = !!status.ai;
@@ -103,11 +97,10 @@
 	const incoming = $derived(received?.find((r) => `p${r.id}` === params.get('space')));
 
 	// L'adresse porte la navigation : le bouton « retour » du navigateur fonctionne.
-	function navigate({ view = 'files', space: id = space?.id, path = '', tab, album }) {
+	function navigate({ view = 'files', space: id = space?.id, path = '', tab }) {
 		const q = new URLSearchParams({ view, space: String(id) });
 		if (path) q.set('path', path);
 		if (tab) q.set('tab', tab);
-		if (album) q.set('album', String(album));
 		goto(`?${q}`);
 	}
 
@@ -117,19 +110,6 @@
 	const activePin = $derived(
 		(view === 'files' || view === 'shared') && pins.list.find((p) => p.space === (params.get('space') ?? String(space?.id)) && p.path === path)
 	);
-
-	async function createGallery(event) {
-		event.preventDefault();
-		try {
-			const { id } = await api('POST', '/galleries', { name: creating.name });
-			creating = null;
-			await load();
-			navigate({ space: id });
-			sharing = spaces.find((s) => s.id === id);
-		} catch (e) {
-			creating.error = e.message;
-		}
-	}
 
 	function pinMenu(event, p) {
 		event.preventDefault();
@@ -175,7 +155,7 @@
 		<aside class={{ open: drawer }}>
 			<div class="brand"><Logo /></div>
 			<nav aria-label={t('nav.main')}>
-				{#each spaces.filter((s) => s.kind === 'files') as s}
+				{#each spaces as s}
 					{@render link(view === 'files' && space.id === s.id && !activePin, House, spaceName(s.name), () => navigate({ space: s.id }))}
 				{/each}
 				{#each pins.list as p (p.id)}
@@ -184,21 +164,6 @@
 						<button class="icon reveal" aria-label={t('nav.unpin_named', { name: p.name })} title={t('files.unpin')} onclick={() => togglePin(p.space, p.path)}><PinOff size={15} /></button>
 					</div>
 				{/each}
-				{#if status.photos !== false}
-				<div class="group">{t('nav.galleries')}</div>
-				{#each spaces.filter((s) => s.kind === 'photos' && !s.gallery) as s}
-					{@render link(view === 'files' && space.id === s.id, Image, spaceName(s.name), () => navigate({ space: s.id }))}
-				{/each}
-				{#each spaces.filter((s) => s.gallery) as s (s.id)}
-					<div class="row" role="presentation" oncontextmenu={(e) => s.role === 'manager' && (e.preventDefault(), (sharing = s))}>
-						{@render link(view === 'files' && space.id === s.id, Images, s.name, () => navigate({ space: s.id }))}
-						{#if s.role === 'manager'}
-							<button class="icon reveal" aria-label={t('nav.share_named', { name: s.name })} title={t('common.share')} onclick={() => (sharing = s)}><Share2 size={15} /></button>
-						{/if}
-					</div>
-				{/each}
-				{@render link(false, Plus, t('gallery.new'), () => (creating = { name: '', error: '' }))}
-				{/if}
 				<div class="group">{t('nav.shares')}</div>
 				{@render link(view === 'shared', UsersRound, t('shared.title'), () => navigate({ view: 'shared' }))}
 				{@render link(view === 'shares', Share2, t('nav.my_shares'), () => navigate({ view: 'shares' }))}
@@ -280,11 +245,6 @@
 					{#if received}<div class="panel"><SharedWithMe items={received} {navigate} /></div>{/if}
 				{:else if view === 'trash' && space.role !== 'viewer'}
 					<div class="panel"><Trash {space} /></div>
-				{:else if space.kind === 'photos'}
-					{#key space.id}
-						<PhotoLibrary {space} {spaces} {navigate} onshare={() => (sharing = space)}
-							tab={params.get('tab') || 'timeline'} albumId={Number(params.get('album')) || 0} />
-					{/key}
 				{:else}
 					<Explorer {space} {path} {navigate} me={status.user.username} />
 				{/if}
@@ -293,31 +253,6 @@
 	</div>
 	{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 	<Transfers />
-	{#if sharing}
-		<GalleryShare
-			gallery={sharing}
-			me={status.user.username}
-			onclose={() => (sharing = null)}
-			onchange={async () => {
-				await load();
-				sharing = spaces.find((s) => s.id === sharing.id);
-			}}
-			ondeleted={async () => {
-				await load();
-				goto('/');
-			}}
-		/>
-	{/if}
-	{#if creating}
-		<Modal title={t('gallery.new')} onclose={() => (creating = null)}>
-			<form class="create" onsubmit={createGallery}>
-				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" aria-label={t('common.name')} placeholder={t('gallery.name_placeholder')} required maxlength="100" autofocus bind:value={creating.name} />
-				<button class="primary">{t('common.create')}</button>
-			</form>
-			{#if creating.error}<p class="error">{creating.error}</p>{/if}
-		</Modal>
-	{/if}
 {/if}
 
 <style>
@@ -388,14 +323,6 @@
 		.reveal {
 			opacity: 1;
 		}
-	}
-	.create {
-		display: flex;
-		gap: 0.5rem;
-	}
-	.create input {
-		flex: 1;
-		min-width: 0;
 	}
 	.group {
 		font-size: 0.8rem;

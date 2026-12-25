@@ -164,9 +164,6 @@ func (s *Server) extract(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	if l.Kind != "files" {
-		return errBadInput
-	}
 	info, err := os.Lstat(l.Full)
 	if err != nil || !info.Mode().IsRegular() {
 		return storage.ErrNotFound

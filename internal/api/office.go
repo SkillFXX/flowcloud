@@ -62,7 +62,7 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 
 // editor renvoie la configuration signée avec laquelle le navigateur ouvre l'éditeur.
 func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
-	if _, officeOn, _, err := s.choices(r.Context()); err != nil {
+	if officeOn, _, err := s.choices(r.Context()); err != nil {
 		return err
 	} else if !s.Office.Enabled() || !officeOn {
 		return fail(http.StatusNotFound, "OnlyOffice n'est pas disponible")
@@ -139,22 +139,22 @@ func (s *Server) docKey(r *http.Request, l location, info os.FileInfo) (string, 
 }
 
 type doc struct {
-	space     int64
-	path      string
-	inode     int64
-	kind, dir string
+	space int64
+	path  string
+	inode int64
+	dir   string
 }
 
 func (s *Server) doc(r *http.Request, key string) (doc, error) {
 	var d doc
-	err := s.DB.QueryRow(r.Context(), `SELECT d.space_id, d.path, d.inode, sp.kind, sp.dir FROM docs d
-		JOIN spaces sp ON sp.id = d.space_id WHERE d.key = $1`, key).Scan(&d.space, &d.path, &d.inode, &d.kind, &d.dir)
+	err := s.DB.QueryRow(r.Context(), `SELECT d.space_id, d.path, d.inode, sp.dir FROM docs d
+		JOIN spaces sp ON sp.id = d.space_id WHERE d.key = $1`, key).Scan(&d.space, &d.path, &d.inode, &d.dir)
 	return d, err
 }
 
 // current renvoie le chemin disque du document s'il est toujours à sa place.
 func (s *Server) current(d doc) (string, bool) {
-	full, err := storage.Resolve(s.Store.SpaceRoot(d.kind, d.dir), d.path)
+	full, err := storage.Resolve(s.Store.SpaceRoot(d.dir), d.path)
 	if err != nil {
 		return "", false
 	}
@@ -269,7 +269,7 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 		// Supprimé ou déplacé hors de FlowCloud pendant l'édition : on ne perd pas le travail.
 		name := path.Base(d.path)
 		ext := path.Ext(name)
-		target, err := storage.Resolve(s.Store.SpaceRoot(d.kind, d.dir), strings.TrimSuffix(name, ext)+" (récupéré)"+ext)
+		target, err := storage.Resolve(s.Store.SpaceRoot(d.dir), strings.TrimSuffix(name, ext)+" (récupéré)"+ext)
 		if err != nil {
 			return err
 		}

@@ -60,7 +60,6 @@ export async function upload(space, directory, file, onProgress, replace = false
 	const url = created.headers.get('Location');
 	let offset = 0;
 	let failures = 0;
-	let duplicate = false; // la photothèque avait déjà ce fichier
 	while (offset < file.size) {
 		try {
 			const res = await check(
@@ -75,7 +74,6 @@ export async function upload(space, directory, file, onProgress, replace = false
 				})
 			);
 			offset = Number(res.headers.get('Upload-Offset'));
-			duplicate = res.headers.has('Upload-Duplicate');
 			failures = 0;
 			onProgress(offset);
 		} catch (e) {
@@ -90,11 +88,10 @@ export async function upload(space, directory, file, onProgress, replace = false
 			}
 		}
 	}
-	return { duplicate };
 }
 
 // Renseigné au chargement : OnlyOffice est-il configuré sur ce serveur ?
-export const features = { office: false, photos: true, content: true, webdav: false, ai: false, draw: false };
+export const features = { office: false, content: true, webdav: false, ai: false, draw: false };
 
 export const thumbUrl = (space, path, version = '') =>
 	`/api/spaces/${space}/thumb?path=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;

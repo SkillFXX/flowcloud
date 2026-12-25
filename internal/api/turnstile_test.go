@@ -26,7 +26,7 @@ func TestTurnstile(t *testing.T) {
 	if login("") != 204 {
 		t.Fatal("sans Turnstile, la connexion doit passer")
 	}
-	settings := map[string]any{"workers": 1, "threads": 1, "documents": 1, "languages": "fra", "content": true,
+	settings := map[string]any{"documents": 1, "languages": "fra", "content": true,
 		"turnstile": true, "turnstileSite": "site-public", "turnstileSecret": "cle-secrete"}
 	admin.want(204, "PUT", "/api/settings", settings)
 	// La clé secrète ne ressort jamais.

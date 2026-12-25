@@ -46,12 +46,12 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 		if err := rows.Scan(&id, &name, &dir); err != nil {
 			return nil, err
 		}
-		out = append(out, scope{space: id, id: strconv.FormatInt(id, 10), name: name, root: s.Store.SpaceRoot("files", dir)})
+		out = append(out, scope{space: id, id: strconv.FormatInt(id, 10), name: name, root: s.Store.SpaceRoot(dir)})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	shares, err := s.shares(r.Context(), `WHERE `+receivedBy("$1")+` AND sp.kind = 'files'`, u.ID)
+	shares, err := s.shares(r.Context(), `WHERE `+receivedBy("$1")+``, u.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 			return nil, err
 		}
 		out = append(out, scope{space: sh.SpaceID, prefix: sh.Path, id: "p" + strconv.FormatInt(sh.ID, 10),
-			name: "Partagé par " + sh.CreatedBy, root: s.Store.SpaceRoot("files", dir)})
+			name: "Partagé par " + sh.CreatedBy, root: s.Store.SpaceRoot(dir)})
 	}
 	return out, nil
 }
@@ -222,7 +222,7 @@ func (s *Server) searchStatus(w http.ResponseWriter, r *http.Request, u user) er
 	if err != nil {
 		return err
 	}
-	_, _, contentOn, err := s.choices(r.Context())
+	_, contentOn, err := s.choices(r.Context())
 	if err != nil {
 		return err
 	}

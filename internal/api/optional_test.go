@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var baseSettings = map[string]any{"workers": 1, "threads": 1, "documents": 1, "languages": "fra", "content": true}
+var baseSettings = map[string]any{"documents": 1, "languages": "fra", "content": true}
 
 func with(extra map[string]any) map[string]any {
 	out := map[string]any{}
@@ -19,35 +19,21 @@ func with(extra map[string]any) map[string]any {
 	return out
 }
 
-// L'administrateur désactive la photothèque : plus d'espace de photos ni de galeries ; réactivable.
-func TestModulePhotos(t *testing.T) {
+// Réglages : réservés à l'administrateur, valeurs vérifiées.
+func TestSettings(t *testing.T) {
 	newClient, _ := setupTest(t)
-	admin := newClient()
-	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": "test-password-123"})
-	if out := admin.want(200, "GET", "/api/spaces", nil); !strings.Contains(out, `"photos"`) {
-		t.Fatalf("espaces : %s", out)
-	}
-	admin.want(204, "PUT", "/api/settings", with(map[string]any{"photos": false}))
-	if out := admin.want(200, "GET", "/api/settings", nil); !strings.Contains(out, `"photos":false`) {
+	admin, bob := newClient(), newClient()
+	const pw = "test-password-123"
+	admin.want(204, "POST", "/api/setup", map[string]any{"email": "admin@test.fr", "password": pw})
+	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
+	bob.want(403, "GET", "/api/settings", nil)
+	bob.want(403, "PUT", "/api/settings", with(nil))
+	admin.want(400, "PUT", "/api/settings", with(map[string]any{"documents": 0}))
+	admin.want(400, "PUT", "/api/settings", with(map[string]any{"languages": "fra+xyz"}))
+	admin.want(204, "PUT", "/api/settings", with(map[string]any{"documents": 2, "languages": "fra+deu", "ocr": false}))
+	if out := admin.want(200, "GET", "/api/settings", nil); !strings.Contains(out, `"documents":2`) || !strings.Contains(out, `"fra+deu"`) || !strings.Contains(out, `"ocr":false`) {
 		t.Errorf("réglages : %s", out)
-	}
-	if out := admin.want(200, "GET", "/api/status", nil); !strings.Contains(out, `"photos":false`) {
-		t.Errorf("statut : %s", out)
-	}
-	if out := admin.want(200, "GET", "/api/spaces", nil); strings.Contains(out, `"photos"`) || !strings.Contains(out, `"files"`) {
-		t.Errorf("espaces : %s", out)
-	}
-	admin.want(404, "POST", "/api/galleries", map[string]any{"name": "Vacances"})
-	admin.want(404, "GET", "/api/spaces/2/timeline", nil)
-	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": "test-password-123"})
-	// Une mise à jour sans « photos » ne touche pas au choix.
-	admin.want(204, "PUT", "/api/settings", with(nil))
-	if out := admin.want(200, "GET", "/api/spaces", nil); strings.Contains(out, `"photos"`) {
-		t.Errorf("espaces : %s", out)
-	}
-	admin.want(204, "PUT", "/api/settings", with(map[string]any{"photos": true}))
-	if out := admin.want(200, "GET", "/api/spaces", nil); !strings.Contains(out, `"photos"`) {
-		t.Errorf("espaces : %s", out)
 	}
 }
 

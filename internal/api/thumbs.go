@@ -16,7 +16,7 @@ import (
 	"flowcloud/internal/storage"
 )
 
-// Peu de fabrications à la fois : un dossier de photos ne doit pas saturer la machine.
+// Peu de fabrications à la fois : un dossier d'images ne doit pas saturer la machine.
 var thumbSlots = make(chan struct{}, 3)
 
 func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error {
@@ -35,7 +35,7 @@ func (s *Server) fileThumb(w http.ResponseWriter, r *http.Request, u user) error
 	if info.Size() > 200<<20 && !video {
 		return storage.ErrNotFound
 	}
-	dst := index.CacheFile(s.Store, l.Space, storage.Inode(info), info.Size(), info.ModTime().UnixNano(), "t.webp")
+	dst := index.CacheFile(s.Store, l.Space, storage.Inode(info), info.Size(), info.ModTime().UnixNano())
 	if _, err := os.Stat(dst); err != nil {
 		select {
 		case thumbSlots <- struct{}{}:

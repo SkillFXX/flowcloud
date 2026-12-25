@@ -173,7 +173,7 @@ func (f *davFS) load() error {
 	if f.loaded {
 		return nil
 	}
-	err := f.s.DB.QueryRow(f.ctx(), `SELECT id FROM spaces WHERE owner_id = $1 AND kind = 'files' AND NOT gallery`, f.u.ID).Scan(&f.ownID)
+	err := f.s.DB.QueryRow(f.ctx(), `SELECT id FROM spaces WHERE owner_id = $1 AND kind = 'files'`, f.u.ID).Scan(&f.ownID)
 	if err != nil {
 		return err
 	}

@@ -23,7 +23,7 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx768m"
       OMP_THREAD_LIMIT: "1"
-  # FlowCloud lui-même, avec ExifTool, libvips et FFmpeg (« make run »). Réseau de la machine :
+  # FlowCloud lui-même, avec libvips et FFmpeg (« make run »). Réseau de la machine :
   # le reverse proxy y accède, et le premier compte reste réservé à localhost.
   app:
     image: flowcloud-tools

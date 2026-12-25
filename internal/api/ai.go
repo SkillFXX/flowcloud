@@ -32,7 +32,7 @@ const maxSummaryRunes = 30000
 var aiSlots = make(chan struct{}, 2)
 
 func (s *Server) aiConfig(ctx context.Context) aiConfig {
-	if _, _, _, err := s.choices(ctx); err != nil {
+	if _, _, err := s.choices(ctx); err != nil {
 		return aiConfig{}
 	}
 	s.modules.mu.Lock()

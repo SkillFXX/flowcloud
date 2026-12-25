@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +21,6 @@ const (
 type moduleCache struct {
 	mu      sync.Mutex
 	at      time.Time
-	photos  bool
 	office  bool
 	content bool
 	webdav  bool
@@ -40,21 +38,21 @@ type probe struct {
 }
 
 // choices lit les choix de l'administrateur (gardés quelques secondes).
-func (s *Server) choices(ctx context.Context) (photos, office, content bool, err error) {
+func (s *Server) choices(ctx context.Context) (office, content bool, err error) {
 	c := &s.modules
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
-		err = s.DB.QueryRow(ctx, `SELECT photos, office, content, webdav, turnstile, turnstile_site, turnstile_secret,
+		err = s.DB.QueryRow(ctx, `SELECT office, content, webdav, turnstile, turnstile_site, turnstile_secret,
 			ai, ai_url, ai_key, ai_model, draw FROM settings`).
-			Scan(&c.photos, &c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
+			Scan(&c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
 				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw)
 		if err != nil {
-			return true, true, true, err
+			return true, true, err
 		}
 		c.at = time.Now()
 	}
-	return c.photos, c.office, c.content, nil
+	return c.office, c.content, nil
 }
 
 func (s *Server) forgetChoices() {
@@ -65,7 +63,7 @@ func (s *Server) forgetChoices() {
 
 // webdavOn : l'accès WebDAV est activé (désactivé par défaut).
 func (s *Server) webdavOn(ctx context.Context) bool {
-	if _, _, _, err := s.choices(ctx); err != nil {
+	if _, _, err := s.choices(ctx); err != nil {
 		return false
 	}
 	s.modules.mu.Lock()
@@ -75,7 +73,7 @@ func (s *Server) webdavOn(ctx context.Context) bool {
 
 // drawOn : les dessins Excalidraw sont activés (par défaut oui).
 func (s *Server) drawOn(ctx context.Context) bool {
-	if _, _, _, err := s.choices(ctx); err != nil {
+	if _, _, err := s.choices(ctx); err != nil {
 		return false
 	}
 	s.modules.mu.Lock()
@@ -89,28 +87,13 @@ func (s *Server) turnstile(ctx context.Context) (site, secret string, on bool) {
 	if os.Getenv("FLOWCLOUD_TURNSTILE") == "off" {
 		return "", "", false
 	}
-	if _, _, _, err := s.choices(ctx); err != nil {
+	if _, _, err := s.choices(ctx); err != nil {
 		return "", "", false
 	}
 	s.modules.mu.Lock()
 	defer s.modules.mu.Unlock()
 	c := &s.modules
 	return c.site, c.secret, c.captcha && c.site != "" && c.secret != ""
-}
-
-// photosOn : la photothèque est activée (les outils sont vérifiés à part, dans l'administration).
-func (s *Server) photosOn(ctx context.Context) bool {
-	photos, _, _, err := s.choices(ctx)
-	return err != nil || photos
-}
-
-func (s *Server) photosState() string {
-	for _, tool := range []string{"exiftool", "vipsthumbnail", "ffmpeg"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return stateUnconfigured
-		}
-	}
-	return stateOK
 }
 
 // reachable répond à un GET sur l'adresse, en gardant le résultat 20 secondes.
@@ -163,7 +146,7 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"photos": s.photosState(), "office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
+	return map[string]string{"office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
 }
 
 func (s *Server) turnstileState(ctx context.Context) string {

@@ -17,7 +17,7 @@ func TestUploadsReservationAndCleanup(t *testing.T) {
 	admin.want(204, "PUT", "/api/users/2/profile", map[string]any{"quota": 1000})
 	create := func(code int, size string) {
 		t.Helper()
-		if got, out := bob.do("POST", "/api/spaces/3/uploads", nil, "Upload-Length", size, "Upload-Metadata", "filename YS50eHQ="); got != code {
+		if got, out := bob.do("POST", "/api/spaces/2/uploads", nil, "Upload-Length", size, "Upload-Metadata", "filename YS50eHQ="); got != code {
 			t.Errorf("envoi de %s : %d, attendu %d (%s)", size, got, code, out)
 		}
 	}

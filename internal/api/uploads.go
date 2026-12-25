@@ -21,8 +21,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/auth"
-	"flowcloud/internal/index"
-	"flowcloud/internal/media"
 	"flowcloud/internal/storage"
 )
 
@@ -68,9 +66,6 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, u user) er
 	if err != nil {
 		return err
 	}
-	if _, ok := media.Kind(meta["filename"]); l.Kind == "photos" && !ok {
-		return fail(http.StatusBadRequest, "seules les photos et les vidéos vont dans une photothèque")
-	}
 	s.cleanUploads()
 	reserved, err := s.reserved(r.Context(), l.Space)
 	if err != nil {
@@ -94,7 +89,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, u user) er
 		return err
 	}
 	if size == 0 {
-		if _, err := s.finishUpload(r, u, id, up); err != nil {
+		if err := s.finishUpload(r, u, id, up); err != nil {
 			return err
 		}
 	}
@@ -164,11 +159,7 @@ func (s *Server) uploadChunk(w http.ResponseWriter, r *http.Request, u user) err
 	}
 	offset += n
 	if offset == up.Size {
-		duplicate, err := s.finishUpload(r, u, id, up)
-		if duplicate {
-			w.Header().Set("Upload-Duplicate", "1")
-		}
-		if err != nil {
+		if err := s.finishUpload(r, u, id, up); err != nil {
 			return err
 		}
 	}
@@ -178,82 +169,15 @@ func (s *Server) uploadChunk(w http.ResponseWriter, r *http.Request, u user) err
 	return nil
 }
 
-func dateFolder(ctx context.Context, file, name string) string {
-	info, err := media.Read(ctx, file)
-	taken := info.Taken
-	if err != nil || taken.IsZero() {
-		taken = media.DateFromName(name)
-	}
-	if taken.IsZero() {
-		taken = time.Now()
-	}
-	return taken.Format("2006/01")
-}
-
-// alreadyThere : la photothèque contient-elle déjà ce fichier, quel que soit son nom ? La base
-// couvre les éléments analysés ; le dossier de destination, ceux qui viennent d'arriver.
-func (s *Server) alreadyThere(ctx context.Context, space int64, folder string, size int64, hash string) (bool, error) {
-	var dir string
-	if err := s.DB.QueryRow(ctx, `SELECT dir FROM spaces WHERE id = $1`, space).Scan(&dir); err != nil {
-		return false, err
-	}
-	rows, err := s.DB.Query(ctx, `SELECT path FROM media WHERE space_id = $1 AND (hash = $2 OR origin = $2)`, space, hash)
-	if err != nil {
-		return false, err
-	}
-	known, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return false, err
-	}
-	for _, p := range known {
-		if full, err := storage.Resolve(s.Store.SpaceRoot("photos", dir), p); err == nil {
-			if _, err := os.Lstat(full); err == nil {
-				return true, nil
-			}
-		}
-	}
-	entries, _ := os.ReadDir(folder)
-	for _, e := range entries {
-		if info, err := e.Info(); err != nil || !info.Mode().IsRegular() || info.Size() != size {
-			continue
-		}
-		if other, err := index.FileHash(filepath.Join(folder, e.Name())); err == nil && other == hash {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // finishUpload revérifie les droits : ils ont pu changer pendant un long envoi.
-func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) (duplicate bool, err error) {
+func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) error {
 	r.SetPathValue("space", up.Space)
 	data, info := s.uploadFiles(id)
-	// Dans une photothèque, un envoi sans dossier est rangé par année et mois de prise de vue.
-	if l, err := s.resolve(r, u, up.Path, true); err == nil && l.Kind == "photos" && !strings.Contains(up.Path, "/") {
-		up.Path = path.Join(dateFolder(r.Context(), data, up.Path), up.Path)
-	}
-	// Calculée avant de verrouiller l'arborescence : une vidéo est longue à lire.
-	var hash string
-	if l, err := s.resolve(r, u, up.Path, true); err == nil && l.Kind == "photos" {
-		if hash, err = index.FileHash(data); err != nil {
-			return false, err
-		}
-	}
 	s.tree.Lock()
 	defer s.tree.Unlock()
 	l, err := s.resolve(r, u, up.Path, true)
 	if err != nil {
-		return false, err
-	}
-	if hash != "" {
-		if found, err := s.alreadyThere(r.Context(), l.Space, filepath.Dir(l.Full), up.Size, hash); err != nil || found {
-			if found {
-				os.Remove(data)
-				os.Remove(info)
-				s.uploads.Delete(id)
-			}
-			return found, err
-		}
+		return err
 	}
 	// Revérifié à la fin : d'autres envois ont pu remplir le quota entre-temps.
 	if err := s.checkQuota(r.Context(), l.Space, up.Size); err != nil {
@@ -261,22 +185,22 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) (du
 			os.Remove(data)
 			os.Remove(info)
 		}
-		return false, err
+		return err
 	}
 	target := l.Full
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
-		return false, err
+		return err
 	}
 	if old, err := os.Lstat(target); err == nil && up.Replace && old.Mode().IsRegular() {
-		return false, s.replaceFile(r.Context(), u, l, data, info, id, old)
+		return s.replaceFile(r.Context(), u, l, data, info, id, old)
 	}
 	final, err := s.Store.Place(data, target)
 	if err != nil {
-		return false, err
+		return err
 	}
 	s.record(r.Context(), l.Space, path.Join(path.Dir(l.Path), filepath.Base(final)), u.ID, "uploaded", "")
 	s.uploads.Delete(id)
-	return false, os.Remove(info)
+	return os.Remove(info)
 }
 
 // replaceFile remplace un fichier par un envoi terminé. Le nouveau fichier change d'inode : les partages

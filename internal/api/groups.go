@@ -97,15 +97,6 @@ func lockGroup(r *http.Request, tx pgx.Tx) (id int64, err error) {
 	return
 }
 
-// groupGalleries : les galeries dont l'accès dépend de ce groupe.
-func groupGalleries(r *http.Request, tx pgx.Tx, id int64) ([]int64, error) {
-	rows, err := tx.Query(r.Context(), `SELECT space_id FROM gallery_shares WHERE group_id = $1`, id)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
-}
-
 // setGroupMember ajoute ou retire une personne.
 func (s *Server) setGroupMember(w http.ResponseWriter, r *http.Request, _ user) error {
 	var in struct {
@@ -129,19 +120,8 @@ func (s *Server) setGroupMember(w http.ResponseWriter, r *http.Request, _ user) 
 		if in.Remove {
 			query = `DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`
 		}
-		if _, err := tx.Exec(ctx, query, id, userID); err != nil {
-			return err
-		}
-		galleries, err := groupGalleries(r, tx, id)
-		if err != nil {
-			return err
-		}
-		for _, g := range galleries {
-			if err := syncGallery(ctx, tx, g); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err = tx.Exec(ctx, query, id, userID)
+		return err
 	})
 	if err != nil {
 		return err
@@ -156,19 +136,8 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request, _ user) err
 		if err != nil {
 			return err
 		}
-		galleries, err := groupGalleries(r, tx, id)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(r.Context(), `DELETE FROM groups WHERE id = $1`, id); err != nil {
-			return err
-		}
-		for _, g := range galleries {
-			if err := syncGallery(r.Context(), tx, g); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err = tx.Exec(r.Context(), `DELETE FROM groups WHERE id = $1`, id)
+		return err
 	})
 	if err != nil {
 		return err

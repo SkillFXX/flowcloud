@@ -33,7 +33,7 @@
 	}
 	async function loadModels() {
 		try {
-			const { cores, turnstileSecretSet, aiKeySet, ...values } = settings;
+			const { turnstileSecretSet, aiKeySet, ...values } = settings;
 			await api('PUT', '/settings', values);
 			models = await api('GET', '/ai/models');
 			if (settings.aiKey) {
@@ -45,7 +45,6 @@
 			fail(e);
 		}
 	}
-	const photosOn = $derived(settings?.photos !== false);
 	const contentOn = $derived(!!settings?.content && modules.content !== 'unconfigured');
 	// Libellé de l'état : un module activé dont le service manque ou ne répond pas est indisponible.
 	const states = { ok: t('module.ok'), unconfigured: t('module.unconfigured'), down: t('module.down') };
@@ -81,7 +80,7 @@
 				rest.turnstileSecret = '';
 				rest.aiKey = '';
 				settings = rest;
-				initial = { photos: rest.photos, office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw };
+				initial = { office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw };
 			}
 			first = false;
 		};
@@ -92,12 +91,12 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { cores, turnstileSecretSet, aiKeySet, ...values } = settings;
+		const { turnstileSecretSet, aiKeySet, ...values } = settings;
 		try {
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['photos', 'office', 'content', 'webdav', 'ai', 'draw'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['office', 'content', 'webdav', 'ai', 'draw'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -107,10 +106,6 @@
 {#if queue}
 	<h3>{t('processing.queue')}</h3>
 	<dl>
-		{#if photosOn}
-			<div><dt>{t('processing.photos')}</dt><dd>{queue.photos}</dd></div>
-			<div><dt>{t('processing.videos')}</dt><dd>{queue.videos}</dd></div>
-		{/if}
 		{#if contentOn}<div><dt>{t('processing.documents')}</dt><dd>{queue.documents}</dd></div>{/if}
 		<div><dt>{t('processing.failed')}</dt><dd>{queue.failed}</dd></div>
 	</dl>
@@ -118,10 +113,6 @@
 {#if settings}
 	<form onsubmit={save}>
 		<h3>{t('module.title')}</h3>
-		<div class="module">
-			<label><input type="checkbox" bind:checked={settings.photos} /> {t('module.photos')}</label>
-			{#if modules.photos && modules.photos !== 'ok'}<span class="muted">{stateOf('photos')}</span>{/if}
-		</div>
 		<div class="module">
 			<label><input type="checkbox" bind:checked={settings.office} /> {t('module.office')}</label>
 			{#if modules.office && modules.office !== 'ok'}<span class="muted">{stateOf('office')}</span>{/if}
@@ -177,20 +168,6 @@
 			{#if external}<p class="muted">{t('module.ai_external')}</p>{/if}
 		{/if}
 
-		{#if photosOn}
-		<h3>{t('processing.photos_videos')}</h3>
-		<label class="field">{t('processing.workers')}
-			<input type="number" min="1" max="16" required bind:value={settings.workers} />
-		</label>
-		<label class="field">{t('processing.threads')}
-			<input type="number" min="1" max={settings.cores} required bind:value={settings.threads} />
-			<span class="muted">
-				{t('processing.cores_hint', { cores: settings.cores, used: Math.min(settings.cores, settings.workers * settings.threads) || 0 })}
-			</span>
-		</label>
-		<label><input type="checkbox" bind:checked={settings.transcode} /> {t('processing.transcode')}</label>
-		{/if}
-
 		<h3>{t('processing.search')}</h3>
 		{#if !contentOn}
 		<p class="muted">{t('processing.content_off')}</p>
@@ -235,10 +212,6 @@
 		gap: 0.35rem;
 		width: 100%;
 		font-weight: 500;
-	}
-	.field span {
-		font-weight: 400;
-		font-size: 0.85rem;
 	}
 	fieldset {
 		display: flex;

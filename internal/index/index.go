@@ -78,7 +78,6 @@ func (x *Indexer) Run(ctx context.Context) {
 		log.Print("dossiers : ", err)
 	}
 	go x.extractLoop(ctx)
-	go x.processLoop(ctx)
 	tick := time.NewTicker(rescanEvery)
 	defer tick.Stop()
 	for {
@@ -107,13 +106,13 @@ type identity struct {
 
 // Scan compare chaque espace avec l'index.
 func (x *Indexer) Scan(ctx context.Context) error {
-	rows, err := x.DB.Query(ctx, `SELECT id, kind, dir FROM spaces`)
+	rows, err := x.DB.Query(ctx, `SELECT id, dir FROM spaces WHERE kind = 'files'`)
 	if err != nil {
 		return err
 	}
 	type space struct {
-		ID        int64
-		Kind, Dir string
+		ID  int64
+		Dir string
 	}
 	spaces, err := pgx.CollectRows(rows, pgx.RowToStructByPos[space])
 	if err != nil {
@@ -121,11 +120,7 @@ func (x *Indexer) Scan(ctx context.Context) error {
 	}
 	var errs []error
 	for _, s := range spaces {
-		scan := x.scanSpace
-		if s.Kind == "photos" {
-			scan = x.scanPhotos
-		}
-		if err := scan(ctx, s.ID, x.Store.SpaceRoot(s.Kind, s.Dir)); err != nil {
+		if err := x.scanSpace(ctx, s.ID, x.Store.SpaceRoot(s.Dir)); err != nil {
 			errs = append(errs, fmt.Errorf("espace %q : %w", s.Dir, err))
 		}
 	}
@@ -301,7 +296,7 @@ func (x *Indexer) extractOne(ctx context.Context, key fileKey, settings Settings
 		return err
 	}
 	text, status := "", "done"
-	full, err := storage.Resolve(x.Store.SpaceRoot("files", dir), p)
+	full, err := storage.Resolve(x.Store.SpaceRoot(dir), p)
 	if err == nil {
 		text, err = x.extract(ctx, full, settings)
 	}

@@ -1,4 +1,4 @@
-# Image de production : l'interface, le programme, puis les outils photo et vidéo.
+# Image de production : l'interface, le programme, puis les outils des vignettes.
 FROM node:24-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -22,7 +22,7 @@ RUN --mount=type=bind,target=/context \
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates tzdata ffmpeg libimage-exiftool-perl libvips-tools libheif-plugin-libde265 \
+        ca-certificates tzdata ffmpeg libvips-tools libheif-plugin-libde265 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /flowcloud /usr/local/bin/flowcloud
 ENV HOME=/tmp FLOWCLOUD_ADDR=0.0.0.0:8090 FLOWCLOUD_DATA=/data

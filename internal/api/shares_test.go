@@ -78,7 +78,7 @@ func setupTest(t *testing.T, options ...func(*Server)) (newClient func() client,
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, pins, gallery_shares, sessions, spaces, members, trash, shares, docs, index_files, media, albums, album_items RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, pins, sessions, spaces, members, trash, shares, docs, index_files RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM settings; INSERT INTO settings DEFAULT VALUES`); err != nil {
@@ -232,7 +232,7 @@ func TestSharesFollowAccount(t *testing.T) {
 	admin.want(201, "POST", "/api/users", map[string]any{"email": "bob@test.fr", "password": pw})
 	bob.want(204, "POST", "/api/login", map[string]any{"email": "bob@test.fr", "password": pw})
 	os.WriteFile(filepath.Join(data, "files", "bob", "doc.txt"), []byte("x"), 0o640)
-	bob.want(201, "POST", "/api/spaces/3/shares", map[string]any{"path": "doc.txt"})
+	bob.want(201, "POST", "/api/spaces/2/shares", map[string]any{"path": "doc.txt"})
 	var got []struct{ Token string }
 	json.Unmarshal([]byte(bob.want(200, "GET", "/api/shares", nil)), &got)
 	pub := "/api/public/" + got[0].Token

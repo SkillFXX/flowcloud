@@ -27,7 +27,7 @@ func TestNeverOverwrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := s.SpaceRoot("files", "a")
+	root := s.SpaceRoot("a")
 	os.MkdirAll(root, 0o750)
 	write := func(p, content string) {
 		if err := os.WriteFile(p, []byte(content), 0o640); err != nil {

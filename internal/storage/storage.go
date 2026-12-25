@@ -52,7 +52,7 @@ func New(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range []string{"files", "photos", internalDir + "/uploads", internalDir + "/trash"} {
+	for _, d := range []string{"files", internalDir + "/uploads", internalDir + "/trash"} {
 		if err := os.MkdirAll(filepath.Join(abs, d), 0o750); err != nil {
 			return nil, err
 		}
@@ -60,10 +60,16 @@ func New(root string) (*Store, error) {
 	return &Store{root: abs}, nil
 }
 
-// SpaceRoot renvoie le dossier d'un espace. kind et dir viennent de la base.
-func (s *Store) SpaceRoot(kind, dir string) string { return filepath.Join(s.root, kind, dir) }
+// SpaceRoot renvoie le dossier d'un espace. dir vient de la base.
+func (s *Store) SpaceRoot(dir string) string { return filepath.Join(s.root, "files", dir) }
 
-// CacheDir contient les miniatures d'une photothèque ; tout peut y être reconstruit.
+// LibraryRoot : dossier d'une ancienne photothèque (voir index.MoveLibraries).
+func (s *Store) LibraryRoot(dir string) string { return filepath.Join(s.root, "photos", dir) }
+
+// RemoveLibraries retire le dossier des anciennes photothèques s'il est vide.
+func (s *Store) RemoveLibraries() { os.Remove(filepath.Join(s.root, "photos")) }
+
+// CacheDir contient les vignettes d'un espace ; tout peut y être reconstruit.
 func (s *Store) CacheDir(space int64) string {
 	return filepath.Join(s.root, internalDir, "cache", fmt.Sprint(space))
 }
@@ -207,6 +213,14 @@ func (s *Store) Place(tmp, target string) (string, error) {
 	defer s.mu.Unlock()
 	final := freeName(target)
 	return final, os.Rename(tmp, final)
+}
+
+// MkdirFree crée un dossier sous un nom libre et renvoie le chemin obtenu.
+func (s *Store) MkdirFree(target string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	final := freeName(target)
+	return final, os.Mkdir(final, 0o750)
 }
 
 // Trash déplace un élément dans la corbeille, sous l'identifiant donné.

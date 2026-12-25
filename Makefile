@@ -10,7 +10,7 @@ web:
 	cd web && npm install && npm run build && touch build/.gitkeep
 tools:
 	docker build -q -t flowcloud-tools -f Dockerfile.dev .
-# Le binaire est construit ici puis exécuté dans le conteneur qui a les outils photo et vidéo.
+# Le binaire est construit ici puis exécuté dans le conteneur qui a les outils des vignettes.
 run: db tika web tools
 	CGO_ENABLED=0 go build -o flowcloud ./cmd/flowcloud
 	HOST_UID=$$(id -u) HOST_GID=$$(id -g) $(DEV) run --rm app

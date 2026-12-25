@@ -45,15 +45,12 @@ func (s *Server) copyItem(w http.ResponseWriter, r *http.Request, u user) error 
 	if err != nil {
 		return err
 	}
-	if src.Path == "" || src.Kind != "files" {
+	if src.Path == "" {
 		return errBadInput
 	}
 	dst, err := s.resolve(r, u, in.To, true)
 	if err != nil {
 		return err
-	}
-	if dst.Kind != "files" {
-		return errBadInput
 	}
 	info, err := os.Lstat(src.Full)
 	if err != nil || !(info.IsDir() || info.Mode().IsRegular()) {

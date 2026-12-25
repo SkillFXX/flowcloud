@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"regexp"
@@ -14,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"flowcloud/internal/auth"
-	"flowcloud/internal/storage"
 )
 
 const (
@@ -101,14 +99,13 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&configured); err != nil {
 		return err
 	}
-	photos, officeOn, contentOn, err := s.choices(r.Context())
+	officeOn, contentOn, err := s.choices(r.Context())
 	if err != nil {
 		return err
 	}
 	// Un module n'apparaît que s'il est activé et que son service répond.
 	out := map[string]any{"configured": configured, "user": nil,
 		"office":  officeOn && s.officeState() == stateOK,
-		"photos":  photos && s.photosState() == stateOK,
 		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured,
 		"webdav":  s.webdavOn(r.Context()),
 		"draw":    s.drawOn(r.Context()),
@@ -176,19 +173,7 @@ func (s *Server) addUser(ctx context.Context, tx pgx.Tx, c credentials) (int64, 
 	if _, err := tx.Exec(ctx, `INSERT INTO members VALUES ($1, $2, 'manager')`, spaceID, id); err != nil {
 		return 0, err
 	}
-	if !s.photosOn(ctx) {
-		return id, os.MkdirAll(s.Store.SpaceRoot("files", handle), 0o750)
-	}
-	err = tx.QueryRow(ctx, `INSERT INTO spaces (kind, name, dir, owner_id) VALUES ('photos', 'Mes photos', $1, $2) RETURNING id`,
-		handle, id).Scan(&spaceID)
-	if err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO members VALUES ($1, $2, 'manager')`, spaceID, id); err != nil {
-		return 0, err
-	}
-	return id, errors.Join(os.MkdirAll(s.Store.SpaceRoot("files", handle), 0o750),
-		os.MkdirAll(s.Store.SpaceRoot("photos", handle), 0o750))
+	return id, os.MkdirAll(s.Store.SpaceRoot(handle), 0o750)
 }
 
 // setup crée le premier administrateur, une seule fois, à la première ouverture. Tant qu'il
@@ -318,11 +303,8 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, _ user) erro
 
 type space struct {
 	ID       int64  `json:"id"`
-	Kind     string `json:"kind"`
 	Name     string `json:"name"`
 	Personal bool   `json:"personal"`
-	Gallery  bool   `json:"gallery"`
-	Owner    string `json:"owner"` // auteur d'une galerie
 	Role     string `json:"role"`
 	dir      string
 }
@@ -335,14 +317,11 @@ func (s *Server) spaceFor(r *http.Request, u user, write bool) (space, error) {
 	if err != nil {
 		return sp, err
 	}
-	err = s.DB.QueryRow(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL AND NOT s.gallery, m.role, s.dir
-		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1`, id, u.ID).
-		Scan(&sp.ID, &sp.Kind, &sp.Name, &sp.Personal, &sp.Role, &sp.dir)
+	err = s.DB.QueryRow(r.Context(), `SELECT s.id, s.name, s.owner_id IS NOT NULL, m.role, s.dir
+		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $2 WHERE s.id = $1 AND s.kind = 'files'`, id, u.ID).
+		Scan(&sp.ID, &sp.Name, &sp.Personal, &sp.Role, &sp.dir)
 	if err != nil {
 		return sp, err
-	}
-	if sp.Kind == "photos" && !s.photosOn(r.Context()) {
-		return sp, storage.ErrNotFound
 	}
 	if write && sp.Role == "viewer" {
 		return sp, errForbidden
@@ -351,11 +330,9 @@ func (s *Server) spaceFor(r *http.Request, u user, write bool) (space, error) {
 }
 
 func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) error {
-	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.kind, s.name, s.owner_id IS NOT NULL AND NOT s.gallery, s.gallery,
-		CASE WHEN s.gallery THEN o.username ELSE '' END, m.role
+	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.name, s.owner_id IS NOT NULL, m.role
 		FROM spaces s JOIN members m ON m.space_id = s.id AND m.user_id = $1
-		LEFT JOIN users o ON o.id = s.owner_id WHERE NOT ($2 AND s.kind = 'photos')
-		ORDER BY s.gallery, lower(s.name)`, u.ID, !s.photosOn(r.Context()))
+		WHERE s.kind = 'files' ORDER BY lower(s.name)`, u.ID)
 	if err != nil {
 		return err
 	}
@@ -363,7 +340,7 @@ func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, u user) erro
 	out := []space{}
 	for rows.Next() {
 		var sp space
-		if err := rows.Scan(&sp.ID, &sp.Kind, &sp.Name, &sp.Personal, &sp.Gallery, &sp.Owner, &sp.Role); err != nil {
+		if err := rows.Scan(&sp.ID, &sp.Name, &sp.Personal, &sp.Role); err != nil {
 			return err
 		}
 		out = append(out, sp)

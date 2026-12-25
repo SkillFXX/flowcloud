@@ -45,7 +45,7 @@ func TestAISummary(t *testing.T) {
 
 	// Désactivée : introuvable.
 	alice.want(404, "POST", "/api/spaces/1/summary?path=rapport.txt", nil)
-	settings := map[string]any{"workers": 1, "threads": 1, "documents": 1, "languages": "fra", "content": true,
+	settings := map[string]any{"documents": 1, "languages": "fra", "content": true,
 		"ai": true, "aiProvider": "custom", "aiURL": model.URL + "/v1", "aiModel": "llama3", "aiKey": "cle-ia"}
 	alice.want(400, "PUT", "/api/settings", with2(settings, "aiURL", "ftp://x"))
 	alice.want(400, "PUT", "/api/settings", with2(settings, "aiProvider", "inconnu"))

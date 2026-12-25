@@ -47,7 +47,7 @@ export function t(key, params) {
 
 
 // Les espaces personnels sont créés par le serveur avec un nom français : on les affiche traduits.
-const builtin = { 'Mes fichiers': 'space.my_files', 'Mes photos': 'space.my_photos' };
+const builtin = { 'Mes fichiers': 'space.my_files' };
 export function spaceName(name) {
 	if (builtin[name]) return t(builtin[name]);
 	// Résultats de recherche dans un partage reçu : « Partagé par <nom> ».

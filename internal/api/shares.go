@@ -41,7 +41,6 @@ type share struct {
 	passwordHash string
 	trashed      bool
 	authorOK     bool
-	kind         string
 	full         string // chemin disque, renseigné seulement si l'élément est le bon
 }
 
@@ -50,7 +49,7 @@ const shareQuery = `SELECT sh.id, sh.space_id, sp.name, sh.path, sh.is_dir, c.us
 	sh.inode, coalesce(sh.password_hash, ''), sh.trash_id IS NOT NULL,
 	EXISTS (SELECT 1 FROM members m JOIN users a ON a.id = m.user_id AND NOT a.disabled
 		WHERE m.space_id = sh.space_id AND m.user_id = sh.created_by AND m.role <> 'viewer'),
-	sp.kind, sp.dir
+	sp.dir
 	FROM shares sh
 	JOIN spaces sp ON sp.id = sh.space_id
 	JOIN users c ON c.id = sh.created_by
@@ -73,14 +72,13 @@ func (s *Server) shares(ctx context.Context, where string, args ...any) ([]share
 	out := []share{}
 	for rows.Next() {
 		var sh share
-		var kind, dir string
+		var dir string
 		if err := rows.Scan(&sh.ID, &sh.SpaceID, &sh.SpaceName, &sh.Path, &sh.Dir, &sh.CreatedBy, &sh.Target,
 			&sh.Group, &sh.Token, &sh.HasPassword, &sh.Expires, &sh.CanWrite, &sh.inode, &sh.passwordHash, &sh.trashed,
-			&sh.authorOK, &kind, &dir); err != nil {
+			&sh.authorOK, &dir); err != nil {
 			return nil, err
 		}
-		sh.kind = kind
-		s.computeState(&sh, s.Store.SpaceRoot(kind, dir))
+		s.computeState(&sh, s.Store.SpaceRoot(dir))
 		out = append(out, sh)
 	}
 	return out, rows.Err()
@@ -127,7 +125,7 @@ func (s *Server) resolveShare(r *http.Request, u user, id, p string, write bool)
 	if write && !sh.CanWrite {
 		return l, errForbidden
 	}
-	l = location{Space: sh.SpaceID, Path: path.Join(sh.Path, p), Role: "viewer", Via: true, Full: sh.full, Kind: sh.kind}
+	l = location{Space: sh.SpaceID, Path: path.Join(sh.Path, p), Role: "viewer", Via: true, Full: sh.full}
 	if sh.CanWrite {
 		l.Role = "editor"
 	}
@@ -241,14 +239,11 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u user) err
 	if err != nil {
 		return err
 	}
-	if sp.Kind == "photos" {
-		return fail(http.StatusBadRequest, "les photos se partagent en créant une galerie")
-	}
 	p, err := storage.Clean(in.Path)
 	if err != nil || p == "" {
 		return errBadInput
 	}
-	full, err := storage.Resolve(s.Store.SpaceRoot(sp.Kind, sp.dir), p)
+	full, err := storage.Resolve(s.Store.SpaceRoot(sp.dir), p)
 	if err != nil {
 		return err
 	}
@@ -426,11 +421,11 @@ func (s *Server) reactivateShare(w http.ResponseWriter, r *http.Request, u user)
 	if sh.State != "broken" {
 		return errBadInput
 	}
-	var kind, dir string
-	if err := s.DB.QueryRow(r.Context(), `SELECT kind, dir FROM spaces WHERE id = $1`, sh.SpaceID).Scan(&kind, &dir); err != nil {
+	var dir string
+	if err := s.DB.QueryRow(r.Context(), `SELECT dir FROM spaces WHERE id = $1`, sh.SpaceID).Scan(&dir); err != nil {
 		return err
 	}
-	full, err := storage.Resolve(s.Store.SpaceRoot(kind, dir), sh.Path)
+	full, err := storage.Resolve(s.Store.SpaceRoot(dir), sh.Path)
 	if err != nil {
 		return err
 	}

@@ -27,7 +27,7 @@ func TestQuotaAndProfile(t *testing.T) {
 	}
 	upload := func(size string, code int) {
 		name := base64.StdEncoding.EncodeToString([]byte("a.txt"))
-		if got, out := bob.do("POST", "/api/spaces/3/uploads", nil, "Upload-Length", size, "Upload-Metadata", "filename "+name); got != code {
+		if got, out := bob.do("POST", "/api/spaces/2/uploads", nil, "Upload-Length", size, "Upload-Metadata", "filename "+name); got != code {
 			t.Errorf("envoi de %s octets : %d, attendu %d (%s)", size, got, code, out)
 		}
 	}
@@ -36,7 +36,7 @@ func TestQuotaAndProfile(t *testing.T) {
 	// Sans quota pour les autres.
 	admin.want(201, "POST", "/api/spaces/1/documents", map[string]any{"path": "a.docx"})
 	// La corbeille compte toujours.
-	bob.want(204, "DELETE", "/api/spaces/3/files?path=gros.bin", nil)
+	bob.want(204, "DELETE", "/api/spaces/2/files?path=gros.bin", nil)
 	upload("600", 507)
 
 	bob.want(204, "PUT", "/api/account/preferences", map[string]any{"theme": "light", "language": "fr"})

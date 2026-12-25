@@ -1,5 +1,4 @@
-// Quotas : une personne occupe son dossier, « Mes photos », les galeries qu'elle a créées et leurs
-// corbeilles. Ce que d'autres déposent chez elle compte aussi.
+// Quotas : une personne occupe son dossier et sa corbeille. Ce que d'autres y déposent compte aussi.
 package api
 
 import (
@@ -16,14 +15,14 @@ var errQuota = fail(http.StatusInsufficientStorage, "quota de stockage dépassé
 
 // usage mesure sur le disque, qui fait foi.
 func (s *Server) usage(ctx context.Context, userID int64) (int64, error) {
-	rows, err := s.DB.Query(ctx, `SELECT kind, dir FROM spaces WHERE owner_id = $1`, userID)
+	rows, err := s.DB.Query(ctx, `SELECT dir FROM spaces WHERE owner_id = $1 AND kind = 'files'`, userID)
 	if err != nil {
 		return 0, err
 	}
 	var total int64
-	var kind, dir string
-	if _, err := pgx.ForEachRow(rows, []any{&kind, &dir}, func() error {
-		total += storage.Size(s.Store.SpaceRoot(kind, dir))
+	var dir string
+	if _, err := pgx.ForEachRow(rows, []any{&dir}, func() error {
+		total += storage.Size(s.Store.SpaceRoot(dir))
 		return nil
 	}); err != nil {
 		return 0, err

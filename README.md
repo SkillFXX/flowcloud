@@ -3,10 +3,10 @@
 # FlowCloud
 
 Cloud personnel auto-hébergé pour la famille et les amis : fichiers, partages, édition de documents
-avec OnlyOffice, recherche dans le contenu (avec OCR) et photothèque.
+avec OnlyOffice et recherche dans le contenu (avec OCR).
 
 Vos fichiers restent des fichiers ordinaires dans des dossiers. La base de données ne retient que ce
-qui les entoure : comptes, groupes, partages, albums, corbeille, index de recherche.
+qui les entoure : comptes, groupes, partages, corbeille, index de recherche.
 
 > Projet jeune : aucun audit de sécurité n'a encore été fait. Gardez des sauvegardes.
 
@@ -62,15 +62,14 @@ fichiers sont envoyés par morceaux de 8 Mo.
 
 ## Modules
 
-Cinq réglages se trouvent dans Modules : la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et quatre modules facultatifs : la photothèque (« Mes photos » et galeries), l'édition des documents
-(OnlyOffice), la recherche dans le contenu avec OCR (Tika) et l'accès WebDAV. L'administrateur les active ou les désactive dans
+Cette page contient aussi la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et des modules facultatifs : l'édition des documents
+(OnlyOffice), la recherche dans le contenu avec OCR (Tika), les dessins, l'IA et l'accès WebDAV. L'administrateur les active ou les désactive dans
 **Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
 renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
 Désactiver un module ne supprime rien.
 
 | Module | Service | Pour ne pas l'installer |
 |---|---|---|
-| Photothèque | ExifTool, libvips, FFmpeg (dans l'image) | — |
 | Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
 | Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
 | Dessins | Excalidraw (dans l'interface, rien à installer) | décocher le module dans l'administration |
@@ -92,8 +91,7 @@ sur son ordinateur ou son téléphone à l'adresse `https://votre-domaine/dav/` 
 - identifiant : l'adresse e-mail du compte ; mot de passe : celui du compte ;
 - la racine est « Mes fichiers », avec en plus un dossier **Partagés avec moi** (les dossiers et fichiers que
   d'autres ont partagés, en lecture ou en modification selon le partage). Son nom suit la langue du compte (« Shared with me » en anglais, `webdav.shared_folder` dans les traductions) ;
-- supprimer envoie à la corbeille, le quota s'applique, et l'historique et les partages suivent comme sur le site.
-  Les photos et les galeries n'y sont pas ;
+- supprimer envoie à la corbeille, le quota s'applique, et l'historique et les partages suivent comme sur le site ;
 - Windows (« Connecter un lecteur réseau ») n'accepte le mot de passe en clair que sur HTTPS, sauf réglage du
   registre ; macOS (Finder → Se connecter au serveur), Nextcloud, rclone, Cyberduck et les clients mobiles conviennent.
 
@@ -117,19 +115,18 @@ Son premier démarrage prend une ou deux minutes.
 adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
 `FLOWCLOUD_PUBLIC_URL` l'adresse à laquelle il peut joindre FlowCloud.
 
-**Sans édition :** voir « Fonctions facultatives » ci-dessus.
+**Sans édition :** voir « Modules » ci-dessus.
 
 ## Processeur et traitements
 
 Les traitements en arrière-plan attendent leur tour dans la base : un redémarrage ne perd rien.
-Tout se règle dans **Paramètres → Administration → Maintenance** : photos traitées en même temps,
-cœurs par tâche, conversion des vidéos, lecture des documents, OCR et ses langues. On y voit aussi
-la file d'attente.
+Tout se règle dans **Paramètres → Administration → Maintenance** : lecture des
+documents, OCR et ses langues. On y voit aussi la file d'attente.
 
 ## Sauvegarde
 
 Il faut **les deux** : le dossier des données et la base. Sans la base, les fichiers sont intacts
-mais comptes, partages et albums sont perdus.
+mais comptes et partages sont perdus.
 
 ```bash
 docker compose exec -T db pg_dump -U flowcloud -Fc flowcloud > flowcloud.dump
@@ -168,6 +165,12 @@ Le script sauvegarde la base (`sauvegarde-avant-mise-a-jour.dump`), récupère l
 enregistrer les documents ouverts, reconstruit et relance. La base et les fichiers sont conservés ;
 la base s'adapte toute seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec
 l'ancienne version.
+
+**Depuis une version avec photothèque :** FlowCloud ne gère plus les photos à part (des outils comme
+[Immich](https://immich.app) le font mieux). Au premier démarrage, « Mes photos » devient le dossier `Photos`
+de « Mes fichiers » et les galeries y deviennent des sous-dossiers, partagés avec les mêmes personnes. Les
+albums ne sont pas repris. Si un compte n'a pas pu être repris, ses photos restent dans `photos/` (dossier des données),
+la raison est dans les journaux et FlowCloud réessaie à chaque démarrage.
 
 L'avis et le script supposent une installation faite avec `git clone`. Avec une copie de l'archive,
 remplacer le dossier par un clone et y remettre le fichier `.env`.

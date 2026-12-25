@@ -40,8 +40,6 @@ type Server struct {
 	dav     davCreds
 	// Changed est appelé après toute requête qui a pu modifier le disque.
 	Changed func()
-	// Process relit sans attendre une photo qui vient d'être modifiée.
-	Process func(context.Context, int64) error
 	// Revision est le commit installé ; GitHub remplace l'adresse de son API dans les tests.
 	Revision string
 	GitHub   string
@@ -111,11 +109,6 @@ func (s *Server) Handler() http.Handler {
 	admin("PUT /api/groups/{id}", s.renameGroup)
 	admin("DELETE /api/groups/{id}", s.deleteGroup)
 	admin("PUT /api/groups/{id}/members", s.setGroupMember)
-	auth("POST /api/galleries", s.createGallery)
-	auth("PUT /api/galleries/{id}", s.renameGallery)
-	auth("DELETE /api/galleries/{id}", s.deleteGallery)
-	auth("GET /api/galleries/{id}/shares", s.galleryShares)
-	auth("PUT /api/galleries/{id}/shares", s.setGalleryShare)
 	auth("GET /api/groupnames", s.groupNames)
 	admin("PUT /api/users/{id}", s.updateUser)
 	auth("PUT /api/account/password", s.changePassword)
@@ -181,21 +174,6 @@ func (s *Server) Handler() http.Handler {
 	admin("PUT /api/settings", s.setSettings)
 	admin("POST /api/reindex", s.reindex)
 	admin("GET /api/update", s.checkUpdate)
-
-	auth("GET /api/spaces/{space}/timeline", s.timeline)
-	auth("GET /api/spaces/{space}/memories", s.memories)
-	auth("GET /api/spaces/{space}/media", s.monthPhotos)
-	auth("GET /api/spaces/{space}/geo", s.geoPhotos)
-	auth("GET /api/media/{id}/{variant}", s.mediaFile)
-
-	auth("GET /api/spaces/{space}/albums", s.listAlbums)
-	auth("POST /api/spaces/{space}/albums", s.createAlbum)
-	auth("PUT /api/albums/{id}", s.renameAlbum)
-	auth("DELETE /api/albums/{id}", s.deleteAlbum)
-	auth("POST /api/albums/{id}/items", s.albumItems)
-	auth("DELETE /api/albums/{id}/items", s.albumItems)
-	auth("POST /api/media/{id}/transfer", s.transfer)
-	auth("PUT /api/media/{id}/info", s.editInfo)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, fail(http.StatusNotFound, "introuvable"))

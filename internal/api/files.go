@@ -22,7 +22,6 @@ type location struct {
 	Path  string // relatif à l'espace
 	Full  string
 	Role  string
-	Kind  string
 	// Via est renseigné quand l'accès passe par un partage et non par l'espace.
 	Via bool
 }
@@ -42,8 +41,8 @@ func (s *Server) resolve(r *http.Request, u user, p string, write bool) (locatio
 	if err != nil {
 		return l, err
 	}
-	l = location{Space: sp.ID, Path: p, Role: sp.Role, Kind: sp.Kind}
-	l.Full, err = storage.Resolve(s.Store.SpaceRoot(sp.Kind, sp.dir), p)
+	l = location{Space: sp.ID, Path: p, Role: sp.Role}
+	l.Full, err = storage.Resolve(s.Store.SpaceRoot(sp.dir), p)
 	return l, err
 }
 
@@ -215,10 +214,6 @@ func (s *Server) trashLocation(ctx context.Context, u user, l location) error {
 		s.DB.Exec(ctx, `DELETE FROM trash WHERE id = $1`, id)
 		return err
 	}
-	if _, err := s.DB.Exec(ctx, `DELETE FROM media WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		l.Space, l.Path); err != nil {
-		return err
-	}
 	// Les partages sont suspendus tant que l'élément est à la corbeille.
 	if _, err := s.DB.Exec(ctx, `UPDATE shares SET trash_id = $3
 		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
@@ -287,7 +282,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	root := s.Store.SpaceRoot(sp.Kind, sp.dir)
+	root := s.Store.SpaceRoot(sp.dir)
 	target, err := storage.Resolve(root, filepath.ToSlash(p))
 	if err != nil {
 		return err

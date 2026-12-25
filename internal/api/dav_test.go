@@ -52,7 +52,7 @@ func TestWebDAV(t *testing.T) {
 
 	// Désactivé par défaut.
 	want(404, a, "PROPFIND", "/dav/", "")
-	settings := map[string]any{"workers": 1, "threads": 1, "documents": 1, "languages": "fra", "content": true, "webdav": true}
+	settings := map[string]any{"documents": 1, "languages": "fra", "content": true, "webdav": true}
 	alice.want(204, "PUT", "/api/settings", settings)
 
 	if got, _ := dav("", "", "PROPFIND", "/dav/", ""); got != 401 {

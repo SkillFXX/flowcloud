@@ -88,6 +88,7 @@ identifiants de code en anglais.
 - E-mails (`notify.go`, `internal/mail`, `settings.mail*`) : partages reçus et changements, regroupés dans `notifications` ; droits relus à
   l'envoi ; textes `mail.*` dans les traductions, langue du compte. Mot de passe SMTP jamais renvoyé.
 - Vignettes bureautiques (`thumbs.go`, `office/convert.go`) : première page convertie par OnlyOffice ; seule une erreur du document est mémorisée.
+  `ThumbLoop` les prépare à l'avance, un document à la fois.
 - Application installable (PWA) : `web/static/manifest.json`, `web/static/icons`, `service-worker.js`, `pwa.svelte.js`. Le service worker ne garde
   ni fichiers ni interface (pas de version périmée) : il montre seulement une page « injoignable », écrite dans la langue du compte.
 - WebDAV (`settings.webdav`, désactivé par défaut), sans service à installer.

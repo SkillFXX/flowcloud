@@ -93,6 +93,7 @@ essai. Chacun reçoit alors ce qu'on partage avec lui et les changements dans le
 ce qu'il veut dans Paramètres → Préférences.
 
 **Vignettes des documents :** avec OnlyOffice, les documents, tableurs et présentations ont un aperçu de leur première page.
+Ils sont préparés en arrière-plan, un à la fois.
 
 Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
 

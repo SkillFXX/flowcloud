@@ -49,6 +49,7 @@ type Server struct {
 	updates updateCache
 	logins  limiter
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
+	thumbs  sync.Map // vignette en fabrication -> *sync.Mutex
 	// duplicates : recherche de doublons de chaque personne (identifiant -> *dupJob).
 	duplicates sync.Map
 	live       liveRooms   // dessins ouverts à plusieurs

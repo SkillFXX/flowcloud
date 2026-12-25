@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"flowcloud/internal/index"
 	"flowcloud/internal/office"
 )
 
@@ -160,7 +162,9 @@ func TestOfficeThumb(t *testing.T) {
 		}
 	}))
 	defer ds.Close()
+	var server *Server
 	newClient, data := setupTest(t, func(s *Server) {
+		server = s
 		s.Office = office.Config{URL: ds.URL, Secret: secret, PublicURL: "http://flowcloud.invalid"}
 	})
 	alice := newClient()
@@ -184,5 +188,36 @@ func TestOfficeThumb(t *testing.T) {
 	alice.want(404, "GET", "/api/spaces/1/thumb?path=b.docx", nil)
 	if calls != 3 {
 		t.Errorf("conversions : %d", calls)
+	}
+
+	// Préparées à l'avance, sauf un document à peine enregistré ; plus rien à convertir à l'affichage.
+	prepare := func(failed map[string]time.Time) error {
+		if err := index.New(server.DB, server.Store, "").Scan(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return server.prepareThumbs(t.Context(), failed)
+	}
+	old := time.Now().Add(-time.Minute)
+	add := func(names ...string) {
+		for _, name := range names {
+			os.WriteFile(filepath.Join(root, name), []byte("contenu"), 0o640)
+			os.Chtimes(filepath.Join(root, name), old, old)
+		}
+	}
+	reply = `{"endConvert":true,"fileUrl":"` + ds.URL + `/page.png"}`
+	add("c.DOCX")
+	os.WriteFile(filepath.Join(root, "frais.docx"), []byte("contenu"), 0o640)
+	if err := prepare(map[string]time.Time{}); err != nil || calls != 4 {
+		t.Errorf("préparation : %v, conversions : %d", err, calls)
+	}
+	alice.want(200, "GET", "/api/spaces/1/thumb?path=c.DOCX", nil)
+	if calls != 4 {
+		t.Errorf("vignette préparée mais refaite : %d", calls)
+	}
+	// En panne, on s'arrête après trois échecs.
+	reply = `{"error":-8}`
+	add("d.docx", "e.docx", "f.docx", "g.docx")
+	if err := prepare(map[string]time.Time{}); err == nil || calls != 7 {
+		t.Errorf("panne : %v, conversions : %d", err, calls)
 	}
 }

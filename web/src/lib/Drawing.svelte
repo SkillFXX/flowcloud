@@ -14,13 +14,16 @@
 	let latest = null; // fonction qui sérialise l'état courant
 	let timer;
 	let saving = false;
+	let leader = true; // à plusieurs, un seul participant enregistre
+	let since = 0; // première modification pas encore enregistrée
 	const dark = $derived(theme.shown !== 'light');
 
 	async function save() {
 		clearTimeout(timer);
-		if (readOnly || !latest) return;
+		if (readOnly || !latest || !leader) return;
 		if (saving) return (timer = setTimeout(save, 500));
 		const body = latest();
+		since = 0;
 		if (body === saved) return onchange(false);
 		saving = true;
 		state_ = 'saving';
@@ -46,6 +49,8 @@
 			.then(({ mount }) => {
 				if (gone) return;
 				board = mount(host, {
+					space,
+					path,
 					data: text,
 					dark,
 					lang: i18n.locale,
@@ -55,9 +60,20 @@
 						// Le premier appel décrit le fichier tel qu'il a été ouvert : rien à enregistrer.
 						if (saved === null) return (saved = serialize());
 						if (readOnly) return;
+						if (!leader) return;
 						onchange(true);
 						clearTimeout(timer);
-						timer = setTimeout(save, 1200);
+						// Peu après le dernier geste, mais sans attendre indéfiniment une pause.
+						since ||= Date.now();
+						timer = setTimeout(save, Date.now() - since > 8000 ? 0 : 1200);
+					},
+					onleader: (is) => {
+						if (leader === is) return;
+						leader = is;
+						if (is) return save(); // le précédent est parti : enregistrer ce qu'il n'a peut-être pas pu
+						clearTimeout(timer);
+						state_ = '';
+						onchange(false);
 					}
 				});
 			})

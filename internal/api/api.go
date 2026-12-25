@@ -50,6 +50,7 @@ type Server struct {
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
 	// duplicates : recherche de doublons de chaque personne (identifiant -> *dupJob).
 	duplicates sync.Map
+	live       liveRooms   // dessins ouverts à plusieurs
 	mailDown   atomic.Bool // le dernier envoi d'e-mails a échoué
 	// tree garde cohérents le disque et les chemins des partages pendant un déplacement.
 	tree      sync.Mutex
@@ -132,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/storage/duplicates", s.getDuplicates)
 	auth("POST /api/storage/duplicates", s.startDuplicates)
 	auth("GET /api/spaces/{space}/page", s.searchPage)
+	auth("GET /api/spaces/{space}/draw", s.liveDraw)
 	auth("PUT /api/spaces/{space}/mark", s.setMark)
 	auth("GET /api/recent", s.recent)
 	auth("GET /api/favorites", s.favorites)

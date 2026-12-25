@@ -203,8 +203,7 @@ func (s *Server) finishUpload(r *http.Request, u user, id string, up upload) err
 	return os.Remove(info)
 }
 
-// replaceFile remplace un fichier par un envoi terminé. Le nouveau fichier change d'inode : les partages
-// de l'ancien le suivent. L'appelant tient s.tree.
+// replaceFile remplace un fichier par un envoi terminé. L'appelant tient s.tree.
 func (s *Server) replaceFile(ctx context.Context, u user, l location, data, info, id string, old os.FileInfo) error {
 	if st, err := os.Stat(data); err == nil {
 		if grow := st.Size() - old.Size(); grow > 0 {
@@ -213,18 +212,9 @@ func (s *Server) replaceFile(ctx context.Context, u user, l location, data, info
 			}
 		}
 	}
-	if err := os.Rename(data, l.Full); err != nil {
+	if _, err := s.overwrite(ctx, u.ID, l, data, false); err != nil {
 		return err
 	}
-	cur, err := os.Lstat(l.Full)
-	if err != nil {
-		return err
-	}
-	if _, err := s.DB.Exec(ctx, `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3 AND trash_id IS NULL`,
-		l.Space, l.Path, storage.Inode(old), storage.Inode(cur)); err != nil {
-		return err
-	}
-	s.record(ctx, l.Space, l.Path, u.ID, "edited", "")
 	s.uploads.Delete(id)
 	return os.Remove(info)
 }

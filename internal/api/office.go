@@ -279,26 +279,17 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 		_, err = s.DB.Exec(r.Context(), `DELETE FROM docs WHERE key = $1`, cb.Key)
 		return err
 	}
-	if err := os.Rename(tmp.Name(), full); err != nil {
-		return err
-	}
-	info, err := os.Lstat(full)
-	if err != nil {
-		return err
-	}
 	var author int64
 	if len(cb.Users) > 0 {
 		author, _ = strconv.ParseInt(cb.Users[0], 10, 64)
 	}
 	// Un compte supprimé entre-temps : la ligne reste, sans nom.
 	s.DB.QueryRow(r.Context(), `SELECT coalesce((SELECT id FROM users WHERE id = $1), 0)`, author).Scan(&author)
-	s.record(r.Context(), d.space, d.path, author, "edited", "")
-	// Le remplacement atomique change l'inode : les partages de ce fichier doivent suivre.
+	info, err := s.overwrite(r.Context(), author, location{Space: d.space, Path: d.path, Full: full}, tmp.Name(), true)
+	if err != nil {
+		return err
+	}
 	return s.tx(r.Context(), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2
-			AND inode = $3 AND trash_id IS NULL`, d.space, d.path, d.inode, storage.Inode(info)); err != nil {
-			return err
-		}
 		if cb.Status == 2 {
 			_, err := tx.Exec(r.Context(), `DELETE FROM docs WHERE key = $1`, cb.Key)
 			return err

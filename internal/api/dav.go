@@ -590,17 +590,7 @@ func (w *davWriter) commit(size int64) error {
 				return err
 			}
 		}
-		if err := os.Rename(w.File.Name(), l.Full); err != nil {
-			return err
-		}
-		info, err := os.Lstat(l.Full)
-		if err != nil {
-			return err
-		}
-		s.record(ctx, l.Space, l.Path, u.ID, "edited", "")
-		// Le remplacement change l'inode : les partages de ce fichier doivent suivre.
-		_, err = s.DB.Exec(ctx, `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3 AND trash_id IS NULL`,
-			l.Space, l.Path, storage.Inode(old), storage.Inode(info))
+		_, err := s.overwrite(ctx, u.ID, l, w.File.Name(), false)
 		return err
 	}
 	if err := s.checkQuota(ctx, l.Space, size); err != nil {

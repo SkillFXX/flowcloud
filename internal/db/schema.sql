@@ -187,3 +187,21 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_provider text NOT NULL DEFAULT 
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_url text NOT NULL DEFAULT '';
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_key text NOT NULL DEFAULT '';
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_model text NOT NULL DEFAULT '';
+
+-- Contenu précédent d'un fichier remplacé (.flowcloud/versions/<id>). auto : enregistré par un éditeur.
+CREATE TABLE IF NOT EXISTS versions (
+    id       bigserial PRIMARY KEY,
+    space_id bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path     text NOT NULL,
+    size     bigint NOT NULL,
+    modified timestamptz NOT NULL,
+    user_id  bigint REFERENCES users ON DELETE SET NULL,
+    auto     boolean NOT NULL,
+    kept_at  timestamptz NOT NULL DEFAULT now(),
+    trash_id bigint REFERENCES trash ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS versions_path ON versions (space_id, path);
+-- Durées en jours : corbeille (0 = jamais vidée), versions (0 = aucune gardée).
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS trash_days int NOT NULL DEFAULT 30;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS trash_since timestamptz NOT NULL DEFAULT now();
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS version_days int NOT NULL DEFAULT 30;

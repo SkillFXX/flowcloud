@@ -78,7 +78,7 @@ func setupTest(t *testing.T, options ...func(*Server)) (newClient func() client,
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, pins, sessions, spaces, members, trash, shares, docs, index_files RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE users, groups, pins, sessions, spaces, members, trash, shares, docs, versions, index_files RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM settings; INSERT INTO settings DEFAULT VALUES`); err != nil {

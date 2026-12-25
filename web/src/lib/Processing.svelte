@@ -49,6 +49,7 @@
 	// Libellé de l'état : un module activé dont le service manque ou ne répond pas est indisponible.
 	const states = { ok: t('module.ok'), unconfigured: t('module.unconfigured'), down: t('module.down') };
 	const stateOf = (key) => states[modules[key]] ?? '';
+	const spans = (now) => [...new Set([7, 30, 90, 365, 0, now])];
 	let queue = $state(null);
 	let message = $state({ text: '', error: false });
 
@@ -187,6 +188,18 @@
 		</label>
 		<button type="button" onclick={reindex}><RefreshCw size={17} />{t('processing.reindex')}</button>
 		{/if}
+
+		<h3>{t('processing.cleanup')}</h3>
+		<label class="field">{t('processing.trash_days')}
+			<select bind:value={settings.trashDays}>
+				{#each spans(settings.trashDays) as n}<option value={n}>{n ? t('processing.days', { count: n }) : t('processing.never')}</option>{/each}
+			</select>
+		</label>
+		<label class="field">{t('processing.version_days')}
+			<select bind:value={settings.versionDays}>
+				{#each spans(settings.versionDays) as n}<option value={n}>{n ? t('processing.days', { count: n }) : t('processing.no_versions')}</option>{/each}
+			</select>
+		</label>
 
 		<h3>{t('processing.updates')}</h3>
 		<label><input type="checkbox" bind:checked={settings.updateCheck} /> {t('processing.update_check')}</label>

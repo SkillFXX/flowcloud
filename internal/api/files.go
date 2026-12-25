@@ -78,6 +78,11 @@ func (s *Server) content(w http.ResponseWriter, r *http.Request, u user) error {
 }
 
 func serveFile(w http.ResponseWriter, r *http.Request, full string) error {
+	return serveNamed(w, r, full, filepath.Base(full))
+}
+
+// serveNamed envoie un fichier sous un autre nom que celui du disque.
+func serveNamed(w http.ResponseWriter, r *http.Request, full, name string) error {
 	f, err := os.Open(full)
 	if err != nil {
 		return storage.ErrNotFound
@@ -90,7 +95,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, full string) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return storage.ErrNotFound
 	}
-	ctype := mime.TypeByExtension(strings.ToLower(path.Ext(info.Name())))
+	ctype := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
 	base, _, _ := mime.ParseMediaType(ctype)
 	disposition := "attachment"
 	if inline(base) && r.URL.Query().Get("download") == "" {
@@ -99,7 +104,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, full string) error {
 		ctype = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": info.Name()}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
 	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, "", info.ModTime(), f)
 	return nil
@@ -147,33 +152,25 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, u user) error {
 	return nil
 }
 
+// pathTables : tables qui désignent un élément par son chemin et le suivent quand il est déplacé. true : elles
+// le suivent aussi à la corbeille (trash_id).
+var pathTables = map[string]bool{"docs": false, "pins": false, "shares": true, "activity": true, "versions": true}
+
 // moveItem déplace un élément dans son espace et met à jour tout ce qui le désigne par son chemin.
 // L'appelant tient s.tree.
 func (s *Server) moveItem(ctx context.Context, u user, from, to location) error {
 	if err := s.Store.Move(from.Full, to.Full); err != nil {
 		return err
 	}
-	// Les sessions d'édition aussi, pour enregistrer au bon endroit.
-	if _, err := s.DB.Exec(ctx, `UPDATE docs SET path = $3 || substr(path, length($2) + 1)
-		WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		from.Space, from.Path, to.Path); err != nil {
-		return err
-	}
-	// Les partages suivent l'élément déplacé.
-	if _, err := s.DB.Exec(ctx, `UPDATE shares SET path = $3 || substr(path, length($2) + 1)
-		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		from.Space, from.Path, to.Path); err != nil {
-		return err
-	}
-	if _, err := s.DB.Exec(ctx, `UPDATE activity SET path = $3 || substr(path, length($2) + 1)
-		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		from.Space, from.Path, to.Path); err != nil {
-		return err
-	}
-	// Les épingles aussi.
-	if _, err := s.DB.Exec(ctx, `UPDATE pins SET path = $3 || substr(path, length($2) + 1)
-		WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`, from.Space, from.Path, to.Path); err != nil {
-		return err
+	for table, trash := range pathTables {
+		where := ""
+		if trash {
+			where = " AND trash_id IS NULL"
+		}
+		if _, err := s.DB.Exec(ctx, `UPDATE `+table+` SET path = $3 || substr(path, length($2) + 1)
+			WHERE space_id = $1 AND (path = $2 OR starts_with(path, $2 || '/'))`+where, from.Space, from.Path, to.Path); err != nil {
+			return err
+		}
 	}
 	s.record(ctx, from.Space, to.Path, u.ID, "moved", from.Path)
 	return nil
@@ -214,17 +211,19 @@ func (s *Server) trashLocation(ctx context.Context, u user, l location) error {
 		s.DB.Exec(ctx, `DELETE FROM trash WHERE id = $1`, id)
 		return err
 	}
-	// Les partages sont suspendus tant que l'élément est à la corbeille.
-	if _, err := s.DB.Exec(ctx, `UPDATE shares SET trash_id = $3
-		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		l.Space, l.Path, id); err != nil {
-		return err
-	}
 	s.record(ctx, l.Space, l.Path, u.ID, "trashed", "")
-	_, err = s.DB.Exec(ctx, `UPDATE activity SET trash_id = $3
-		WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
-		l.Space, l.Path, id)
-	return err
+	// Les partages sont suspendus tant que l'élément est à la corbeille ; l'historique et les versions l'y suivent.
+	for table, trash := range pathTables {
+		if !trash {
+			continue
+		}
+		if _, err := s.DB.Exec(ctx, `UPDATE `+table+` SET trash_id = $3
+			WHERE space_id = $1 AND trash_id IS NULL AND (path = $2 OR starts_with(path, $2 || '/'))`,
+			l.Space, l.Path, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type trashItem struct {
@@ -233,6 +232,8 @@ type trashItem struct {
 	Dir     bool      `json:"dir"`
 	Size    int64     `json:"size"`
 	Deleted time.Time `json:"deleted"`
+	// Expires : suppression définitive automatique ; absent si l'administrateur l'a désactivée.
+	Expires *time.Time `json:"expires"`
 }
 
 func (s *Server) listTrash(w http.ResponseWriter, r *http.Request, u user) error {
@@ -240,8 +241,8 @@ func (s *Server) listTrash(w http.ResponseWriter, r *http.Request, u user) error
 	if err != nil {
 		return err
 	}
-	rows, err := s.DB.Query(r.Context(), `SELECT id, original_path, is_dir, size, deleted_at FROM trash
-		WHERE space_id = $1 ORDER BY deleted_at DESC`, sp.ID)
+	rows, err := s.DB.Query(r.Context(), `SELECT t.id, t.original_path, t.is_dir, t.size, t.deleted_at, `+expiredTrash+`
+		FROM trash t, settings st WHERE t.space_id = $1 ORDER BY t.deleted_at DESC`, sp.ID)
 	if err != nil {
 		return err
 	}
@@ -249,7 +250,7 @@ func (s *Server) listTrash(w http.ResponseWriter, r *http.Request, u user) error
 	out := []trashItem{}
 	for rows.Next() {
 		var t trashItem
-		if err := rows.Scan(&t.ID, &t.Path, &t.Dir, &t.Size, &t.Deleted); err != nil {
+		if err := rows.Scan(&t.ID, &t.Path, &t.Dir, &t.Size, &t.Deleted, &t.Expires); err != nil {
 			return err
 		}
 		out = append(out, t)
@@ -296,13 +297,14 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	err = s.tx(r.Context(), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `UPDATE shares SET path = $3 || substr(path, length($2) + 1), trash_id = NULL
-			WHERE trash_id = $1`, id, p, filepath.ToSlash(rel)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(r.Context(), `UPDATE activity SET path = $3 || substr(path, length($2) + 1), trash_id = NULL
-			WHERE trash_id = $1`, id, p, filepath.ToSlash(rel)); err != nil {
-			return err
+		for table, trash := range pathTables {
+			if !trash {
+				continue
+			}
+			if _, err := tx.Exec(r.Context(), `UPDATE `+table+` SET path = $3 || substr(path, length($2) + 1), trash_id = NULL
+				WHERE trash_id = $1`, id, p, filepath.ToSlash(rel)); err != nil {
+				return err
+			}
 		}
 		_, err := tx.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id)
 		return err
@@ -320,10 +322,7 @@ func (s *Server) purge(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Store.Purge(id); err != nil {
-		return err
-	}
-	if _, err := s.DB.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id); err != nil {
+	if err := s.dropTrash(r.Context(), id); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -346,10 +345,7 @@ func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request, u user) erro
 	}
 	// Un par un : après un échec, la base reste d'accord avec le disque.
 	for _, id := range ids {
-		if err := s.Store.Purge(id); err != nil {
-			return err
-		}
-		if _, err := s.DB.Exec(r.Context(), `DELETE FROM trash WHERE id = $1`, id); err != nil {
+		if err := s.dropTrash(r.Context(), id); err != nil {
 			return err
 		}
 	}
@@ -401,18 +397,7 @@ func (s *Server) saveText(w http.ResponseWriter, r *http.Request, u user) error 
 			return err
 		}
 	}
-	if err := os.Rename(tmp.Name(), l.Full); err != nil {
-		return err
-	}
-	info, err := os.Lstat(l.Full)
-	if err != nil {
-		return err
-	}
-	s.record(ctx, l.Space, l.Path, u.ID, "edited", "")
-	// Le remplacement change l'inode : les partages de ce fichier doivent suivre.
-	_, err = s.DB.Exec(ctx, `UPDATE shares SET inode = $4 WHERE space_id = $1 AND path = $2 AND inode = $3 AND trash_id IS NULL`,
-		l.Space, l.Path, storage.Inode(old), storage.Inode(info))
-	if err != nil {
+	if _, err := s.overwrite(ctx, u.ID, l, tmp.Name(), true); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

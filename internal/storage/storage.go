@@ -52,7 +52,7 @@ func New(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range []string{"files", internalDir + "/uploads", internalDir + "/trash"} {
+	for _, d := range []string{"files", internalDir + "/uploads", internalDir + "/trash", internalDir + "/versions"} {
 		if err := os.MkdirAll(filepath.Join(abs, d), 0o750); err != nil {
 			return nil, err
 		}
@@ -221,6 +221,55 @@ func (s *Store) MkdirFree(target string) (string, error) {
 	defer s.mu.Unlock()
 	final := freeName(target)
 	return final, os.Mkdir(final, 0o750)
+}
+
+// VersionFile : le contenu d'une version précédente.
+func (s *Store) VersionFile(id int64) string {
+	return filepath.Join(s.root, internalDir, "versions", strconv.FormatInt(id, 10))
+}
+
+// RemoveVersion supprime le contenu d'une version, s'il existe encore.
+func (s *Store) RemoveVersion(id int64) error {
+	if err := os.Remove(s.VersionFile(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Versions liste les versions présentes sur le disque.
+func (s *Store) Versions() []int64 {
+	items, _ := os.ReadDir(filepath.Join(s.root, internalDir, "versions"))
+	var out []int64
+	for _, it := range items {
+		if id, err := strconv.ParseInt(it.Name(), 10, 64); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// Overwrite remplace full par tmp. Avec version, l'ancien contenu est gardé sous cet identifiant : par un
+// lien, pour que le fichier ne manque à aucun moment, ou par un renommage là où les liens n'existent pas.
+func (s *Store) Overwrite(tmp, full string, version int64) (kept bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file := s.VersionFile(version)
+	moved := false
+	if version != 0 {
+		if kept = os.Link(full, file) == nil; !kept {
+			moved = os.Rename(full, file) == nil
+			kept = moved
+		}
+	}
+	if err = os.Rename(tmp, full); err != nil && kept {
+		if moved {
+			os.Rename(file, full)
+		} else {
+			os.Remove(file)
+		}
+		kept = false
+	}
+	return kept, err
 }
 
 // Trash déplace un élément dans la corbeille, sous l'identifiant donné.

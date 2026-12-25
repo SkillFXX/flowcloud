@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -25,7 +24,8 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		AIModel            string            `json:"aiModel"`
 		AIKeySet           bool              `json:"aiKeySet"`
 		Modules            map[string]string `json:"modules"` // état du service de chaque module
-		Cores              int               `json:"cores"`
+		TrashDays          int               `json:"trashDays"`
+		VersionDays        int               `json:"versionDays"`
 		Queue              struct {
 			Documents int `json:"documents"`
 			Failed    int `json:"failed"`
@@ -41,13 +41,12 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	out.WebDAV = s.webdavOn(r.Context())
 	out.Draw = s.drawOn(r.Context())
 	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '',
-		ai, ai_provider, ai_url, ai_model, ai_key <> '' FROM settings`).
-		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet, &out.AI, &out.AIProvider, &out.AIURL, &out.AIModel, &out.AIKeySet)
+		ai, ai_provider, ai_url, ai_model, ai_key <> '', trash_days, version_days FROM settings`).
+		Scan(&out.Turnstile, &out.TurnstileSite, &out.TurnstileSecretSet, &out.AI, &out.AIProvider, &out.AIURL, &out.AIModel, &out.AIKeySet, &out.TrashDays, &out.VersionDays)
 	if err != nil {
 		return err
 	}
 	out.Modules = s.moduleStates(r.Context())
-	out.Cores = runtime.NumCPU()
 	q := &out.Queue
 	if err := s.DB.QueryRow(r.Context(), `SELECT
 		(SELECT count(*) FROM index_files WHERE status = 'pending'),
@@ -72,12 +71,19 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		AIURL           *string `json:"aiURL"`
 		AIModel         *string `json:"aiModel"`
 		AIKey           *string `json:"aiKey"` // vide ou absent : inchangé
+		TrashDays       *int    `json:"trashDays"`
+		VersionDays     *int    `json:"versionDays"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
 	if in.Documents < 1 || in.Documents > 2 {
 		return errBadInput
+	}
+	for _, days := range []*int{in.TrashDays, in.VersionDays} {
+		if days != nil && (*days < 0 || *days > 3650) {
+			return errBadInput
+		}
 	}
 	if in.AIProvider != nil && !slices.Contains([]string{"ollama", "gemini", "openai", "custom"}, strings.TrimSpace(*in.AIProvider)) {
 		return errBadInput
@@ -97,9 +103,11 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		turnstile = COALESCE($8, turnstile), turnstile_site = COALESCE($9, turnstile_site),
 		turnstile_secret = COALESCE(nullif($10, ''), turnstile_secret), ai = COALESCE($11, ai),
 		ai_provider = COALESCE($12, ai_provider), ai_url = COALESCE($13, ai_url), ai_model = COALESCE($14, ai_model),
-		ai_key = COALESCE(nullif($15, ''), ai_key), draw = COALESCE($16, draw)`,
+		ai_key = COALESCE(nullif($15, ''), ai_key), draw = COALESCE($16, draw),
+		trash_since = CASE WHEN $17 <> trash_days THEN now() ELSE trash_since END,
+		trash_days = COALESCE($17, trash_days), version_days = COALESCE($18, version_days)`,
 		in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
-		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw); err != nil {
+		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays); err != nil {
 		return err
 	}
 	s.forgetChoices()

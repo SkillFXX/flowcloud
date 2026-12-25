@@ -1,4 +1,4 @@
-// Quotas : une personne occupe son dossier et sa corbeille. Ce que d'autres y déposent compte aussi.
+// Quotas : une personne occupe son dossier, sa corbeille et ses versions précédentes. Ce que d'autres y déposent compte aussi.
 package api
 
 import (
@@ -36,10 +36,17 @@ func (s *Server) usage(ctx context.Context, userID int64) (int64, error) {
 		total += s.Store.TrashSize(id)
 		return nil
 	})
-	return total, err
+	if err != nil {
+		return 0, err
+	}
+	var versions int64
+	err = s.DB.QueryRow(ctx, `SELECT coalesce(sum(v.size), 0)::bigint FROM versions v JOIN spaces sp ON sp.id = v.space_id
+		WHERE sp.owner_id = $1`, userID).Scan(&versions)
+	return total + versions, err
 }
 
-// checkQuota refuse d'ajouter size octets si le propriétaire de l'espace dépasserait son quota.
+// checkQuota refuse d'ajouter size octets si le propriétaire de l'espace dépasserait son quota. Les plus
+// anciennes versions cèdent d'abord leur place.
 func (s *Server) checkQuota(ctx context.Context, spaceID, size int64) error {
 	var owner, quota int64
 	err := s.DB.QueryRow(ctx, `SELECT u.id, u.quota FROM spaces s JOIN users u ON u.id = s.owner_id WHERE s.id = $1`,
@@ -54,7 +61,10 @@ func (s *Server) checkQuota(ctx context.Context, spaceID, size int64) error {
 	if err != nil {
 		return err
 	}
-	if size > quota-used {
+	if need := size - (quota - used); need > 0 {
+		if ok, err := s.freeVersions(ctx, owner, need); err != nil || ok {
+			return err
+		}
 		return errQuota
 	}
 	return nil

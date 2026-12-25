@@ -52,7 +52,7 @@
 		<li>
 			<FileIcon name={item.path} dir={item.dir} />
 			<span class="path">{item.path}</span>
-			<span class="muted">{formatSize(item.size)} · {formatDate(item.deleted)}</span>
+			<span class="muted">{formatSize(item.size)} · {item.expires ? t('trash.expires', { date: formatDate(item.expires) }) : formatDate(item.deleted)}</span>
 			<button onclick={() => act('POST', `${item.id}/restore`)}><RotateCcw size={17} />{t('trash.restore')}</button>
 			<button class="danger" onclick={() => purge(item)}><Trash2 size={17} />{t('common.delete')}</button>
 		</li>

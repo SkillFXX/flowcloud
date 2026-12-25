@@ -663,6 +663,7 @@
 			{canShare}
 			onshare={() => (dialog = { type: 'share', entry: entries.find((e) => e.name === details) })}
 			onclose={() => (details = null)}
+			onchange={refresh}
 		/>
 	{/if}
 	</div>

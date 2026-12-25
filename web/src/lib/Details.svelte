@@ -5,8 +5,9 @@
 	import { api, formatSize } from './api.js';
 	import FileIcon from './FileIcon.svelte';
 	import { display } from './people.svelte.js';
+	import Versions from './Versions.svelte';
 
-	let { space, path, name, version, canShare, onshare, onclose } = $props();
+	let { space, path, name, version, canShare, onshare, onclose, onchange } = $props();
 	let tab = $state('details');
 	let info = $state(null);
 	let shares = $state([]);
@@ -30,6 +31,11 @@
 	const roles = { viewer: t('share.can_read'), editor: t('share.can_edit'), manager: t('share.manager') };
 	const rights = { viewer: t('details.rights_viewer'), editor: t('details.rights_editor'), manager: t('details.rights_manager') };
 	const when = (d) => new Date(d).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
+	// Les anciens contenus ne se montrent pas à travers un partage.
+	const versioned = $derived(!!info && !info.dir && !space.shared);
+	$effect(() => {
+		if (info && !versioned && tab === 'versions') tab = 'details';
+	});
 	const parent = $derived(path.split('/').slice(0, -1).join(' / '));
 
 	function sentence(e) {
@@ -59,10 +65,13 @@
 	<nav>
 		<button class={{ active: tab === 'details' }} onclick={() => (tab = 'details')}>{t('files.details')}</button>
 		<button class={{ active: tab === 'activity' }} onclick={() => (tab = 'activity')}>{t('details.activity')}</button>
+		{#if versioned}<button class={{ active: tab === 'versions' }} onclick={() => (tab = 'versions')}>{t('versions.title')}</button>{/if}
 	</nav>
 	<div class="body">
 		{#if error}<p class="error">{error}</p>{/if}
-		{#if info && tab === 'details'}
+		{#if versioned && tab === 'versions'}
+			<Versions {space} {path} {version} canWrite={info.role !== 'viewer'} {onchange} />
+		{:else if info && tab === 'details'}
 			<h3>{t('details.info')}</h3>
 			<dl>
 				<dt>{t('common.type')}</dt>
@@ -144,7 +153,8 @@
 	}
 	nav {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
 		border-bottom: 1px solid var(--line);
 	}
 	nav button {

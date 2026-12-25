@@ -26,6 +26,8 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Modules            map[string]string `json:"modules"` // état du service de chaque module
 		TrashDays          int               `json:"trashDays"`
 		VersionDays        int               `json:"versionDays"`
+		AISearch           bool              `json:"aiSearch"`
+		AIEmbedModel       string            `json:"aiEmbedModel"`
 		Mail               bool              `json:"mail"`
 		MailHost           string            `json:"mailHost"`
 		MailPort           int               `json:"mailPort"`
@@ -37,6 +39,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		Queue              struct {
 			Documents int `json:"documents"`
 			Failed    int `json:"failed"`
+			Meaning   int `json:"meaning"` // documents à préparer pour la recherche par le sens
 		} `json:"queue"`
 	}
 	var err error
@@ -54,16 +57,17 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if err != nil {
 		return err
 	}
-	if err := s.DB.QueryRow(r.Context(), `SELECT mail, mail_host, mail_port, mail_security, mail_user, mail_password <> '', mail_from, site_url FROM settings`).
-		Scan(&out.Mail, &out.MailHost, &out.MailPort, &out.MailSecurity, &out.MailUser, &out.MailPasswordSet, &out.MailFrom, &out.SiteURL); err != nil {
+	if err := s.DB.QueryRow(r.Context(), `SELECT mail, mail_host, mail_port, mail_security, mail_user, mail_password <> '', mail_from, site_url, ai_search, ai_embed_model FROM settings`).
+		Scan(&out.Mail, &out.MailHost, &out.MailPort, &out.MailSecurity, &out.MailUser, &out.MailPasswordSet, &out.MailFrom, &out.SiteURL, &out.AISearch, &out.AIEmbedModel); err != nil {
 		return err
 	}
 	out.Modules = s.moduleStates(r.Context())
 	q := &out.Queue
 	if err := s.DB.QueryRow(r.Context(), `SELECT
 		(SELECT count(*) FROM index_files WHERE status = 'pending'),
-		(SELECT count(*) FROM index_files WHERE status = 'error')`).
-		Scan(&q.Documents, &q.Failed); err != nil {
+		(SELECT count(*) FROM index_files WHERE status = 'error'),
+		(SELECT count(*) FROM index_files i, settings st WHERE st.ai AND st.ai_search AND st.ai_embed_model <> '' AND i.status = 'done' AND i.content <> '' AND i.embedded <> st.ai_embed_model)`).
+		Scan(&q.Documents, &q.Failed, &q.Meaning); err != nil {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, out)
@@ -83,6 +87,8 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		AIProvider      *string `json:"aiProvider"`
 		AIURL           *string `json:"aiURL"`
 		AIModel         *string `json:"aiModel"`
+		AISearch        *bool   `json:"aiSearch"`
+		AIEmbedModel    *string `json:"aiEmbedModel"`
 		AIKey           *string `json:"aiKey"` // vide ou absent : inchangé
 		TrashDays       *int    `json:"trashDays"`
 		VersionDays     *int    `json:"versionDays"`
@@ -121,9 +127,10 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		ai_provider = COALESCE($12, ai_provider), ai_url = COALESCE($13, ai_url), ai_model = COALESCE($14, ai_model),
 		ai_key = COALESCE(nullif($15, ''), ai_key), draw = COALESCE($16, draw),
 		trash_since = CASE WHEN $17 <> trash_days THEN now() ELSE trash_since END,
-		trash_days = COALESCE($17, trash_days), version_days = COALESCE($18, version_days)`,
+		trash_days = COALESCE($17, trash_days), version_days = COALESCE($18, version_days),
+		ai_search = COALESCE($19, ai_search), ai_embed_model = COALESCE($20, ai_embed_model)`,
 		in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
-		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays); err != nil {
+		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays, in.AISearch, trimmed(in.AIEmbedModel)); err != nil {
 		return err
 	}
 	if err := s.saveMail(r.Context(), in.mailInput); err != nil {

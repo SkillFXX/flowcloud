@@ -44,9 +44,9 @@ func (s *Server) choices(ctx context.Context) (office, content bool, err error) 
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
 		err = s.DB.QueryRow(ctx, `SELECT office, content, webdav, turnstile, turnstile_site, turnstile_secret,
-			ai, ai_url, ai_key, ai_model, draw FROM settings`).
+			ai, ai_url, ai_key, ai_model, draw, ai_search, ai_embed_model FROM settings`).
 			Scan(&c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
-				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw)
+				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw, &c.ai.Search, &c.ai.EmbedModel)
 		if err != nil {
 			return true, true, err
 		}

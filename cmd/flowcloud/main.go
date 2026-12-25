@@ -55,6 +55,7 @@ func main() {
 			PublicURL: os.Getenv("FLOWCLOUD_PUBLIC_URL")}}
 	go app.Housekeep(ctx)
 	go app.MailLoop(ctx)
+	go app.EmbedLoop(ctx)
 	// Pas de délai global de lecture/écriture : les gros transferts sont longs.
 	srv := &http.Server{Addr: addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {

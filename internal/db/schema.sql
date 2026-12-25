@@ -243,3 +243,18 @@ CREATE TABLE IF NOT EXISTS notifications (
     last_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, space_id, path);
+
+-- Recherche par le sens : chaque passage d'un document a un vecteur, calculé par le service d'IA. vec : un octet
+-- signé par dimension ; start : position du passage dans content. embedded : modèle utilisé, vide = à faire.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_search boolean NOT NULL DEFAULT false;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_embed_model text NOT NULL DEFAULT '';
+ALTER TABLE index_files ADD COLUMN IF NOT EXISTS embedded text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS chunks (
+    space_id bigint NOT NULL,
+    path     text NOT NULL,
+    n        int NOT NULL,
+    start    int NOT NULL,
+    vec      bytea NOT NULL,
+    PRIMARY KEY (space_id, path, n),
+    FOREIGN KEY (space_id, path) REFERENCES index_files ON DELETE CASCADE ON UPDATE CASCADE
+);

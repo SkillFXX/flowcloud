@@ -15,6 +15,8 @@
 		openai: 'https://api.openai.com/v1',
 		custom: ''
 	};
+	// Modèles qui comprennent le français, un par fournisseur.
+	const embedModels = { ollama: 'bge-m3', gemini: 'gemini-embedding-001', openai: 'text-embedding-3-small', custom: '' };
 	const providers = [['ollama', 'Ollama'], ['gemini', 'Google Gemini'], ['openai', 'OpenAI (ChatGPT)'], ['custom', t('module.ai_custom')]];
 	// Le contenu des fichiers résumés part vers ce service : on le dit quand il n'est pas sur le réseau privé.
 	const external = $derived.by(() => {
@@ -27,6 +29,7 @@
 	});
 	function pickProvider(code) {
 		const was = presets[settings.aiProvider];
+		if (settings.aiEmbedModel === embedModels[settings.aiProvider]) settings.aiEmbedModel = settings.aiSearch ? embedModels[code] : '';
 		settings.aiProvider = code;
 		if (!settings.aiURL || settings.aiURL === was) settings.aiURL = presets[code];
 		models = [];
@@ -93,7 +96,7 @@
 				rest.mailPassword = '';
 				rest.siteURL ||= location.origin; // pour les liens des e-mails
 				settings = rest;
-				initial = { office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw, mail: rest.mail };
+				initial = { office: rest.office, content: rest.content, webdav: rest.webdav, ai: rest.ai, draw: rest.draw, mail: rest.mail, aiSearch: rest.aiSearch };
 			}
 			first = false;
 		};
@@ -109,7 +112,7 @@
 			await api('PUT', '/settings', values);
 			message = { text: t('processing.saved'), error: false };
 			// Les modules s'affichent d'après l'état au chargement : on recharge s'ils ont changé.
-			if (['office', 'content', 'webdav', 'ai', 'draw', 'mail'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
+			if (['office', 'content', 'webdav', 'ai', 'draw', 'mail', 'aiSearch'].some((k) => values[k] !== initial[k])) setTimeout(() => location.reload(), 600);
 		} catch (e) {
 			fail(e);
 		}
@@ -121,6 +124,7 @@
 	<dl>
 		{#if contentOn}<div><dt>{t('processing.documents')}</dt><dd>{queue.documents}</dd></div>{/if}
 		<div><dt>{t('processing.failed')}</dt><dd>{queue.failed}</dd></div>
+		{#if queue.meaning}<div><dt>{t('processing.meaning')}</dt><dd>{queue.meaning}</dd></div>{/if}
 	</dl>
 {/if}
 {#if settings}
@@ -210,8 +214,15 @@
 				<input type="text" list="ai-models" autocomplete="off" bind:value={settings.aiModel} />
 				<datalist id="ai-models">{#each models as m}<option value={m}></option>{/each}</datalist>
 			</label>
+			<label><input type="checkbox" bind:checked={settings.aiSearch} onchange={() => (settings.aiEmbedModel ||= embedModels[settings.aiProvider])} /> {t('module.ai_search')}</label>
+			{#if settings.aiSearch}
+				<label class="field">{t('module.ai_embed_model')}
+					<input type="text" list="ai-models" autocomplete="off" placeholder={embedModels[settings.aiProvider]} bind:value={settings.aiEmbedModel} />
+				</label>
+				{#if !contentOn}<p class="muted">{t('module.ai_search_content')}</p>{/if}
+			{/if}
 			<button type="button" onclick={loadModels}><RefreshCw size={17} />{t('module.ai_models')}</button>
-			{#if external}<p class="muted">{t('module.ai_external')}</p>{/if}
+			{#if external}<p class="muted">{t(settings.aiSearch ? 'module.ai_external_all' : 'module.ai_external')}</p>{/if}
 		{/if}
 
 		<h3>{t('processing.search')}</h3>

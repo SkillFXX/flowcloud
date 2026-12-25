@@ -16,7 +16,7 @@
 	const name = q.get('name') || path.split('/').pop();
 
 	const find = q.get('find');
-	let anchor = $state(''); // page d'un PDF
+	let anchor = $state(q.get('page') ? `#page=${parseInt(q.get('page'), 10)}` : ''); // page d'un PDF
 
 	const office = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i.test(name);
 	const image = /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(name);

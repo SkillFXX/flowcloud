@@ -313,7 +313,7 @@ func (x *Indexer) extractOne(ctx context.Context, key fileKey, settings Settings
 		status = "error"
 	}
 	// La condition sur l'identité ignore le résultat si le fichier a changé entre-temps.
-	_, err = x.DB.Exec(ctx, `UPDATE index_files SET content = $6, status = $7
+	_, err = x.DB.Exec(ctx, `UPDATE index_files SET content = $6, status = $7, embedded = ''
 		WHERE space_id = $1 AND path = $2 AND inode = $3 AND size = $4 AND mtime = $5`,
 		space, p, id.inode, id.size, id.mtime, text, status)
 	if err != nil && ctx.Err() == nil {

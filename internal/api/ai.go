@@ -23,6 +23,8 @@ import (
 type aiConfig struct {
 	On              bool
 	URL, Key, Model string
+	Search          bool // recherche par le sens
+	EmbedModel      string
 }
 
 // maxSummaryRunes borne le texte envoyé au modèle ; le reste est ignoré, et le résumé le dit.

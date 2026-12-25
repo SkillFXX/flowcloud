@@ -1,7 +1,7 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import FileIcon from './FileIcon.svelte';
-	import { SlidersHorizontal } from '@lucide/svelte';
+	import { SlidersHorizontal, Sparkles } from '@lucide/svelte';
 	import { api, features, openFile } from './api.js';
 	let { q, navigate, scope = null } = $props();
 	let results = $state(null);
@@ -10,8 +10,9 @@
 	// Filtres : champs interrogés, type de fichier, dates de modification.
 	let showFilters = $state(false);
 	let filters = $state({ name: true, folder: true, content: true, type: '', after: '', before: '' });
+	let meaning = $state(false); // chercher par le sens plutôt que par les mots
 	const fieldsOf = () => ['name', 'folder', 'content'].filter((f) => filters[f]);
-	const active = $derived(!(filters.name && filters.folder && filters.content) || filters.type || filters.after || filters.before);
+	const active = $derived((!meaning && !(filters.name && filters.folder && filters.content)) || filters.type || filters.after || filters.before);
 	const types = {
 		document: t('search.type_document'),
 		sheet: t('search.type_sheet'),
@@ -30,20 +31,23 @@
 			params.set('in', scope.space);
 			params.set('inpath', scope.path);
 		}
-		if (fieldsOf().length && fieldsOf().length < 3) params.set('fields', fieldsOf().join(','));
+		if (meaning) params.set('mode', 'meaning');
+		else if (fieldsOf().length && fieldsOf().length < 3) params.set('fields', fieldsOf().join(','));
 		for (const k of ['type', 'after', 'before']) if (filters[k]) params.set(k, filters[k]);
 		try {
 			const [found, st] = await Promise.all([api('GET', `/search?${params}`), api('GET', '/search/status')]);
-			if (asked !== q) return;
+			if (asked !== q || params.has('mode') !== meaning) return;
 			results = found;
 			status = st;
 			error = '';
 		} catch (e) {
+			if (asked !== q || params.has('mode') !== meaning) return;
 			error = e.message;
 		}
 	}
 	$effect(() => {
 		q;
+		meaning;
 		scope?.space;
 		scope?.path;
 		fieldsOf();
@@ -67,22 +71,28 @@
 
 	function open(r) {
 		if (r.dir) goTo(r, r.path);
-		else openFile(r.space, r.path, r.name, r.snippet && q);
+		else openFile(r.space, r.path, r.name, !meaning && r.snippet && q, r.page);
 	}
 
 </script>
 
 <h2>{scope ? (scope.path ? t('search.results_in', { q, name: scope.path.split('/').pop() }) : t('search.results_in_here', { q })) : t('search.results', { q })}</h2>
 <div class="filters">
+	{#if features.meaning}
+		<div class="modes">
+			<button class={{ on: !meaning }} aria-pressed={!meaning} onclick={() => (meaning = false)}>{t('search.by_words')}</button>
+			<button class={{ on: meaning }} aria-pressed={meaning} onclick={() => (meaning = true)}><Sparkles size={16} />{t('search.by_meaning')}</button>
+		</div>
+	{/if}
 	<button class={{ link: true, on: active }} onclick={() => (showFilters = !showFilters)}><SlidersHorizontal size={16} />{t('search.filters')}</button>
 	{#if showFilters}
 		<div class="panel-filters">
-			<fieldset>
+			{#if !meaning}<fieldset>
 				<legend>{t('search.in')}</legend>
 				<label><input type="checkbox" bind:checked={filters.name} /> {t('search.in_name')}</label>
 				<label><input type="checkbox" bind:checked={filters.folder} /> {t('search.in_folder')}</label>
 				{#if features.content}<label><input type="checkbox" bind:checked={filters.content} /> {t('search.in_content')}</label>{/if}
-			</fieldset>
+			</fieldset>{/if}
 			<label>{t('common.type')}
 				<select bind:value={filters.type}>
 					<option value="">{t('search.type_any')}</option>
@@ -125,6 +135,14 @@
 {/if}
 
 <style>
+	.modes {
+		display: flex;
+		gap: 0.4rem;
+		margin-bottom: 0.4rem;
+	}
+	.modes .on {
+		border-color: var(--accent);
+	}
 	.filters {
 		margin-bottom: 0.6rem;
 	}

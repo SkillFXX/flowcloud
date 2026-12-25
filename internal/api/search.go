@@ -25,6 +25,7 @@ type result struct {
 	Dir   bool   `json:"dir"`
 	// Snippet entoure les mots trouvés par les caractères U+0001 et U+0002.
 	Snippet string `json:"snippet"`
+	Page    int    `json:"page,omitempty"` // PDF : page du passage (recherche par le sens)
 }
 
 // scope : une portion d'espace que l'utilisateur a le droit de voir.
@@ -35,6 +36,7 @@ type scope struct {
 	name   string
 	root   string // dossier disque de l'espace
 	write  bool
+	from   string // dossier auquel la recherche se limite
 }
 
 // scopes : ses espaces d'abord, puis les partages reçus.
@@ -175,6 +177,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	var kept []scope
 	for _, sc := range scopes {
 		from := sc.prefix
 		if in != "" {
@@ -186,7 +189,18 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 				from = ""
 			}
 		}
-		rows, err := s.DB.Query(r.Context(), sqlText, sc.space, from, like, q, prefixQuery(q), kind, exts, after, before)
+		sc.from = from
+		kept = append(kept, sc)
+	}
+	if r.URL.Query().Get("mode") == "meaning" {
+		found, err := s.searchMeaning(r.Context(), q, kept, kind, exts, after, before)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusOK, found)
+	}
+	for _, sc := range kept {
+		rows, err := s.DB.Query(r.Context(), sqlText, sc.space, sc.from, like, q, prefixQuery(q), kind, exts, after, before)
 		if err != nil {
 			return err
 		}

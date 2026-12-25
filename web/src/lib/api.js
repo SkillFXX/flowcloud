@@ -91,7 +91,7 @@ export async function upload(space, directory, file, onProgress, replace = false
 }
 
 // Renseigné au chargement : OnlyOffice est-il configuré sur ce serveur ?
-export const features = { office: false, content: true, webdav: false, ai: false, draw: false, mail: false };
+export const features = { office: false, content: true, webdav: false, ai: false, draw: false, mail: false, meaning: false };
 
 export const thumbUrl = (space, path, version = '') =>
 	`/api/spaces/${space}/thumb?path=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;
@@ -101,7 +101,7 @@ export const fileUrl = (space, path, name = path) =>
 
 // Les fichiers s'ouvrent dans la même fenêtre ; la flèche de l'en-tête ramène à la vue précédente.
 // find : ce que l'on cherchait, pour ouvrir un PDF à la bonne page.
-export const openFile = (space, path, name, find) => goto(fileUrl(space, path, name) + (find ? `&find=${encodeURIComponent(find)}` : ''));
+export const openFile = (space, path, name, find, page) => goto(fileUrl(space, path, name) + (find ? `&find=${encodeURIComponent(find)}` : '') + (page ? `&page=${page}` : ''));
 
 // Récents et favoris : sans « starred », le fichier vient d'être ouvert.
 export const markOpened = (space, path) => api('PUT', `/spaces/${space}/mark`, { path }).catch(() => {});

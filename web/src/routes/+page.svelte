@@ -70,6 +70,7 @@
 			features.ai = !!status.ai;
 			features.draw = !!status.draw;
 			features.mail = !!status.mail;
+			features.meaning = !!status.meaning;
 			if (status.user) {
 				applyTheme(status.user.theme);
 				setLocale(status.user.language);

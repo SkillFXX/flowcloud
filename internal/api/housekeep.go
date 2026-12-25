@@ -42,6 +42,9 @@ func (s *Server) cleanOnce(ctx context.Context) error {
 		errs = append(errs, s.dropTrash(ctx, id))
 	}
 	errs = append(errs, s.deleteVersions(ctx, `kept_at < now() - (SELECT version_days FROM settings) * interval '1 day'`))
+	if _, err := s.DB.Exec(ctx, `DELETE FROM marks WHERE NOT starred AND opened_at < now() - interval '90 days'`); err != nil {
+		errs = append(errs, err)
+	}
 	// Fichiers de versions sans ligne : espace supprimé, arrêt au mauvais moment.
 	for _, id := range s.Store.Versions() {
 		var known bool

@@ -205,3 +205,17 @@ CREATE INDEX IF NOT EXISTS versions_path ON versions (space_id, path);
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS trash_days int NOT NULL DEFAULT 30;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS trash_since timestamptz NOT NULL DEFAULT now();
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS version_days int NOT NULL DEFAULT 30;
+
+-- Ce qu'une personne a ouvert ou modifié récemment (opened_at) et ses favoris (starred).
+CREATE TABLE IF NOT EXISTS marks (
+    id        bigserial PRIMARY KEY,
+    user_id   bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    space_id  bigint NOT NULL REFERENCES spaces ON DELETE CASCADE,
+    path      text NOT NULL,
+    starred   boolean NOT NULL DEFAULT false,
+    opened_at timestamptz,
+    trash_id  bigint REFERENCES trash ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS marks_user ON marks (user_id, space_id, path);
+-- Empreinte du contenu, calculée seulement pour départager des fichiers de même taille (doublons).
+ALTER TABLE index_files ADD COLUMN IF NOT EXISTS hash text NOT NULL DEFAULT '';

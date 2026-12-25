@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft, Download } from '@lucide/svelte';
-	import { api, contentUrl } from '#lib/api.js';
+	import { api, contentUrl, markOpened } from '#lib/api.js';
 	import FileIcon from '#lib/FileIcon.svelte';
 	import TextEditor from '#lib/TextEditor.svelte';
 	import Drawing from '#lib/Drawing.svelte';
@@ -87,6 +87,7 @@
 	onMount(() => {
 		came = history.length > 1;
 		document.title = name;
+		markOpened(space, path);
 		let editor;
 		let left = false;
 		if (kind === 'probe') probe();

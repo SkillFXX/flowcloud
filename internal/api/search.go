@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path"
@@ -30,11 +31,13 @@ type scope struct {
 	id     string
 	name   string
 	root   string // dossier disque de l'espace
+	write  bool
 }
 
-func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
-	rows, err := s.DB.Query(r.Context(), `SELECT s.id, s.name, s.dir FROM spaces s
-		JOIN members m ON m.space_id = s.id AND m.user_id = $1 WHERE s.kind = 'files'`, u.ID)
+// scopes : ses espaces d'abord, puis les partages reçus.
+func (s *Server) scopes(ctx context.Context, userID int64) ([]scope, error) {
+	rows, err := s.DB.Query(ctx, `SELECT s.id, s.name, s.dir, m.role <> 'viewer' FROM spaces s
+		JOIN members m ON m.space_id = s.id AND m.user_id = $1 WHERE s.kind = 'files'`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,15 +46,16 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 	for rows.Next() {
 		var id int64
 		var name, dir string
-		if err := rows.Scan(&id, &name, &dir); err != nil {
+		var write bool
+		if err := rows.Scan(&id, &name, &dir, &write); err != nil {
 			return nil, err
 		}
-		out = append(out, scope{space: id, id: strconv.FormatInt(id, 10), name: name, root: s.Store.SpaceRoot(dir)})
+		out = append(out, scope{space: id, id: strconv.FormatInt(id, 10), name: name, root: s.Store.SpaceRoot(dir), write: write})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	shares, err := s.shares(r.Context(), `WHERE `+receivedBy("$1")+``, u.ID)
+	shares, err := s.shares(ctx, `WHERE `+receivedBy("$1"), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,11 +64,11 @@ func (s *Server) scopes(r *http.Request, u user) ([]scope, error) {
 			continue
 		}
 		var dir string
-		if err := s.DB.QueryRow(r.Context(), `SELECT dir FROM spaces WHERE id = $1`, sh.SpaceID).Scan(&dir); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT dir FROM spaces WHERE id = $1`, sh.SpaceID).Scan(&dir); err != nil {
 			return nil, err
 		}
 		out = append(out, scope{space: sh.SpaceID, prefix: sh.Path, id: "p" + strconv.FormatInt(sh.ID, 10),
-			name: "Partagé par " + sh.CreatedBy, root: s.Store.SpaceRoot(dir)})
+			name: "Partagé par " + sh.CreatedBy, root: s.Store.SpaceRoot(dir), write: sh.CanWrite})
 	}
 	return out, nil
 }
@@ -158,7 +162,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 	after, before := day(r.URL.Query().Get("after"), 0), day(r.URL.Query().Get("before"), 1)
 	sqlText := searchQuery(fields)
 	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
-	scopes, err := s.scopes(r, u)
+	scopes, err := s.scopes(r.Context(), u.ID)
 	if err != nil {
 		return err
 	}

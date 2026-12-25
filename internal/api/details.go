@@ -22,6 +22,9 @@ func (s *Server) record(ctx context.Context, space int64, path string, userID in
 		VALUES ($1, $2, nullif($3, 0), $4, $5)`, space, path, userID, action, detail); err != nil {
 		log.Print("historique : ", err)
 	}
+	if userID != 0 && (action == "uploaded" || action == "edited" || action == "created") {
+		s.markOpened(ctx, userID, space, path)
+	}
 }
 
 type event struct {

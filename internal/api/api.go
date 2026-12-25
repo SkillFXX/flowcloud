@@ -47,6 +47,8 @@ type Server struct {
 	updates updateCache
 	logins  limiter
 	uploads sync.Map // identifiant d'upload -> *sync.Mutex
+	// duplicates : recherche de doublons de chaque personne (identifiant -> *dupJob).
+	duplicates sync.Map
 	// tree garde cohérents le disque et les chemins des partages pendant un déplacement.
 	tree      sync.Mutex
 	secretKey sync.Once
@@ -124,6 +126,12 @@ func (s *Server) Handler() http.Handler {
 	auth("GET /api/spaces/{space}/content", s.content)
 	auth("GET /api/spaces/{space}/thumb", s.fileThumb)
 	auth("GET /api/storage", s.diskUsage)
+	auth("GET /api/storage/details", s.storageDetails)
+	auth("GET /api/storage/duplicates", s.getDuplicates)
+	auth("POST /api/storage/duplicates", s.startDuplicates)
+	auth("PUT /api/spaces/{space}/mark", s.setMark)
+	auth("GET /api/recent", s.recent)
+	auth("GET /api/favorites", s.favorites)
 	auth("POST /api/spaces/{space}/folders", s.makeFolder)
 	auth("POST /api/spaces/{space}/move", s.move)
 	auth("POST /api/spaces/{space}/summary", s.summarize)
@@ -192,7 +200,8 @@ func (s *Server) Handler() http.Handler {
 		// provoquer des rescans en boucle.
 		out := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		mux.ServeHTTP(out, r)
-		if out.code < 400 {
+		// Ouvrir un fichier ou le mettre en favori ne change rien sur le disque.
+		if out.code < 400 && !strings.HasSuffix(r.URL.Path, "/mark") {
 			s.changed()
 		}
 	}))

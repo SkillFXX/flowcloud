@@ -2,9 +2,9 @@
 	import { t, spaceName } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
 		ChevronRight, Download, EllipsisVertical, FilePlus2, Sparkles, PenTool, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
-		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff
+		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff, Star, StarOff
 	} from '@lucide/svelte';
-	import { api, features, join, contentUrl, thumbUrl, openFile, formatSize, formatDate } from './api.js';
+	import { api, features, join, contentUrl, thumbUrl, openFile, setStar, formatSize, formatDate } from './api.js';
 	import { sendFiles, runTask } from './transfers.svelte.js';
 	import { busy, primary } from './keys.js';
 	import { shell, clipboard, findPin, loadPins, togglePin } from './shell.svelte.js';
@@ -332,6 +332,7 @@
 					},
 					one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry }) },
 					one && entry.dir && pinItem(join(path, entry.name)),
+					one && starItem(entry),
 					one && !entry.dir && features.ai && summarizable(entry.name) && { label: t('ai.summarize'), icon: Sparkles, run: () => summarize(entry) }
 				],
 				[
@@ -365,6 +366,12 @@
 		}
 		current.loading = false;
 	}
+
+	const starItem = (entry) => ({
+		label: entry.starred ? t('marks.unstar') : t('marks.star'),
+		icon: entry.starred ? StarOff : Star,
+		run: () => run(() => setStar(space.id, join(path, entry.name), !entry.starred))
+	});
 
 	function pinItem(target) {
 		const pinned = !!findPin(space.id, target);
@@ -554,6 +561,7 @@
 				{#if selected.includes(entry.name)}<Check size={16} />{:else}<FileIcon name={entry.name} dir={entry.dir} />{/if}
 			</button>
 			<button class="name" title={entry.name} onclick={(e) => clicked(e, entry)}>{entry.name}</button>
+			{#if entry.starred}<span class="star" title={t('nav.favorites')}><Star size={15} fill="currentColor" /></span>{/if}
 			{#if entry.shared}
 				<button class="icon small" title={t('files.see_shares')} aria-label={t('files.shares_of', { name: entry.name })} onclick={() => (dialog = { type: 'share', entry })}><Share2 size={16} /></button>
 			{/if}
@@ -747,6 +755,11 @@
 {/if}
 
 <style>
+	.star {
+		display: inline-flex;
+		flex: none;
+		color: var(--accent);
+	}
 	.summary {
 		white-space: pre-wrap;
 	}

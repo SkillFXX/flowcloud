@@ -101,3 +101,7 @@ export const fileUrl = (space, path, name = path) =>
 
 // Les fichiers s'ouvrent dans la même fenêtre ; la flèche de l'en-tête ramène à la vue précédente.
 export const openFile = (space, path, name) => goto(fileUrl(space, path, name));
+
+// Récents et favoris : sans « starred », le fichier vient d'être ouvert.
+export const markOpened = (space, path) => api('PUT', `/spaces/${space}/mark`, { path }).catch(() => {});
+export const setStar = (space, path, starred) => api('PUT', `/spaces/${space}/mark`, { path, starred });

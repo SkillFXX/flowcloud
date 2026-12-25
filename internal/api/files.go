@@ -60,6 +60,9 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request, u user) error
 			return err
 		}
 	}
+	if err := s.markStarred(r.Context(), u, l, entries); err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, entries)
 }
 
@@ -154,7 +157,7 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, u user) error {
 
 // pathTables : tables qui désignent un élément par son chemin et le suivent quand il est déplacé. true : elles
 // le suivent aussi à la corbeille (trash_id).
-var pathTables = map[string]bool{"docs": false, "pins": false, "shares": true, "activity": true, "versions": true}
+var pathTables = map[string]bool{"docs": false, "pins": false, "shares": true, "activity": true, "versions": true, "marks": true}
 
 // moveItem déplace un élément dans son espace et met à jour tout ce qui le désigne par son chemin.
 // L'appelant tient s.tree.

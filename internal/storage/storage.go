@@ -37,6 +37,7 @@ type Entry struct {
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
 	Shared   bool      `json:"shared,omitempty"`
+	Starred  bool      `json:"starred,omitempty"`
 }
 
 // Inode identifie un élément indépendamment de son nom.

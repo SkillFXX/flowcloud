@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import {
 		HardDrive, LogOut, Menu as MenuIcon, Plus, Search as SearchIcon, Settings as Settings2, Share2, Trash2,
-		UsersRound, House, X, EllipsisVertical, PinOff, Folder
+		UsersRound, House, X, EllipsisVertical, PinOff, Folder, Clock, Star
 	} from '@lucide/svelte';
 	import { api, features, formatSize } from '#lib/api.js';
 	import { busy, primary } from '#lib/keys.js';
@@ -24,6 +24,8 @@
 	import MyShares from '#lib/MyShares.svelte';
 	import SharedWithMe from '#lib/SharedWithMe.svelte';
 	import Search from '#lib/Search.svelte';
+	import Marks from '#lib/Marks.svelte';
+	import Storage from '#lib/Storage.svelte';
 
 	let status = $state(null);
 	let spaces = $state([]);
@@ -158,6 +160,8 @@
 				{#each spaces as s}
 					{@render link(view === 'files' && space.id === s.id && !activePin, House, spaceName(s.name), () => navigate({ space: s.id }))}
 				{/each}
+				{@render link(view === 'recent', Clock, t('nav.recent'), () => navigate({ view: 'recent' }))}
+				{@render link(view === 'favorites', Star, t('nav.favorites'), () => navigate({ view: 'favorites' }))}
 				{#each pins.list as p (p.id)}
 					<div class="row pinned" role="presentation" oncontextmenu={(e) => pinMenu(e, p)}>
 						{@render link(activePin?.id === p.id, Folder, p.name, () => openPin(p))}
@@ -173,11 +177,11 @@
 				{/if}
 			</nav>
 			{#if disk}
-				<div class="card storage">
+				<button class={{ card: true, storage: true, active: view === 'storage' }} onclick={() => navigate({ view: 'storage' })}>
 					<strong><HardDrive size={17} />{t('storage.title')}</strong>
 					<meter min="0" max={disk.total} value={disk.used} aria-label={t('storage.usage_label')}></meter>
 					<span class="muted">{t('storage.used_of', { used: formatSize(disk.used), total: formatSize(disk.total) })}</span>
-				</div>
+				</button>
 			{/if}
 			{#if status.user.admin}<UpdateNotice />{/if}
 		</aside>
@@ -243,6 +247,10 @@
 					{/key}
 				{:else if view === 'shared'}
 					{#if received}<div class="panel"><SharedWithMe items={received} {navigate} /></div>{/if}
+				{:else if view === 'recent' || view === 'favorites'}
+					<div class="panel"><Marks kind={view} {navigate} /></div>
+				{:else if view === 'storage'}
+					<div class="panel"><Storage {navigate} onchange={() => api('GET', '/storage').then((d) => (disk = d), () => {})} /></div>
 				{:else if view === 'trash' && space.role !== 'viewer'}
 					<div class="panel"><Trash {space} /></div>
 				{:else}
@@ -334,6 +342,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
+		align-items: stretch;
+		height: auto;
+		text-align: left;
+		font-weight: 400;
 		padding: 0.8rem 1rem;
 		font-size: 0.85rem;
 	}

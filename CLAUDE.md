@@ -29,11 +29,17 @@ identifiants de code en anglais.
 - Un partage vise chemin + inode : toute opération qui déplace ou remplace un fichier dans
   l'application doit mettre à jour `shares` (sinon le partage se rompt).
 
+- Remplacer un fichier passe toujours par `overwrite` (`versions.go`) : il garde l'ancien contenu (`versions`,
+  `.flowcloud/versions/<id>`), fait suivre les partages et écrit l'historique. Une version par séance de 10 min pour les éditeurs.
+  Les destinataires d'un partage ne voient pas les versions. Le quota reprend d'abord la place des vieilles versions.
+- Une table qui désigne un élément par son chemin s'ajoute à `pathTables` (`files.go`) pour suivre déplacements et corbeille.
+- Ménage toutes les heures (`housekeep.go`) : corbeille et versions trop vieilles. `trash_since` donne un délai entier quand la durée change.
+
 ## Interface
 - Inspirée de Cloudreve : barre latérale, bouton « Nouveau », cartes avec aperçu, thèmes sombre et clair.
 - Roboto (interface), Outfit (marque et titres), icônes Lucide, couleurs dans `web/src/app.css`.
   Logo : `web/static/favicon.svg`. Pas d'émojis comme icônes.
-- Barre latérale : « Mes fichiers » et les dossiers épinglés, puis les partages et la corbeille.
+- Barre latérale : « Mes fichiers », « Récents », « Favoris » (`marks`) et les dossiers épinglés, puis les partages et la corbeille.
 - La roue dentée ouvre « Paramètres » (mon compte ; administration en second onglet).
 - Partage : une barre de recherche (personne ou groupe), la liste des accès avec « Lire » ou
   « Modifier », et le lien public à part. L'e-mail sert à se connecter et peut changer (mot de passe exigé) ;
@@ -48,6 +54,7 @@ identifiants de code en anglais.
   couper = déplacer, dans un même espace), Suppr, F2, Entrée, Échap ; Ctrl+F ou « / » : recherche.
   Sélection à la souris par zone. Copies et extractions passent par la liste en bas à droite.
 - La recherche peut se limiter au dossier affiché et ses sous-dossiers (`in`, `inpath`).
+- La carte « Stockage » ouvre le détail (`usage.go`) : par type, plus gros fichiers, doublons (recherche lancée à la demande).
 - Stockage affiché : ce que la personne occupe, sur ce qu'elle occupe plus l'espace libre du disque
   (ou son quota).
 
@@ -62,12 +69,17 @@ identifiants de code en anglais.
 - Dessins : module `settings.draw` (activé par défaut, rien à installer). Excalidraw (React, `@excalidraw/excalidraw`) est dans
   `web/src/lib/excalidraw.js`, chargé à la demande par `Drawing.svelte` pour les fichiers `.excalidraw` (JSON, enregistré tout seul
   par `PUT /spaces/{space}/text`, donc limité à 2 Mio). Polices servies par FlowCloud (`scripts/copy-excalidraw-assets.mjs`, sans
-  la police chinoise Xiaolai). Pas de collaboration en temps réel pour le moment.
+  la police chinoise Xiaolai). À plusieurs en direct : `live.go` relaie (WebSocket) sans lire le dessin, `live.js` et `excalidraw.js` fusionnent ;
+  un seul participant (« pilote ») enregistre ; sans WebSocket, chacun dessine seul.
 - Module IA (`internal/api/ai.go`, `settings.ai*`) : un seul client « compatible OpenAI » (Ollama, Gemini, ChatGPT, autre ;
   clé jamais renvoyée au navigateur). Première fonction : résumer un fichier (`POST /spaces/{space}/summary`). Recherche par
-  le sens (embeddings, pgvector) : plus tard. Profil compose facultatif `ollama`.
+  le sens (`meaning.go`, `settings.ai_search`) : vecteurs dans `chunks`, comparés en Go. Pas de pgvector : inutile à cette échelle, et il
+  faudrait changer l'image de la base. Profil compose facultatif `ollama`.
+- E-mails (`notify.go`, `internal/mail`, `settings.mail*`) : partages reçus et changements, regroupés dans `notifications` ; droits relus à
+  l'envoi ; textes `mail.*` dans les traductions, langue du compte. Mot de passe SMTP jamais renvoyé.
+- Vignettes bureautiques (`thumbs.go`, `office/convert.go`) : première page convertie par OnlyOffice ; seule une erreur du document est mémorisée.
 - WebDAV (`settings.webdav`, désactivé par défaut), sans service à installer.
-- `/api/status` donne `office`, `content`, `webdav`, `draw`, `ai` (activé ET disponible) ; l'interface les lit dans `features`
+- `/api/status` donne `office`, `content`, `webdav`, `draw`, `ai`, `mail`, `meaning` (activé ET disponible) ; l'interface les lit dans `features`
   (`api.js`). Toute fonction dépendant d'un service doit s'y brancher (`internal/api/modules.go`).
   `update.sh` garde Tika aux installations existantes.
 
@@ -92,6 +104,7 @@ identifiants de code en anglais.
 ## Recherche
 - Texte et OCR par Apache Tika 4 (conteneur `tika`, langues dans `tika-config.json` : les en-têtes
   HTTP de langue sont ignorés). Recherche plein texte dans PostgreSQL (config `fc_fr`).
+- Le texte d'un PDF garde ses sauts de page (`\f`, `pages.go`) pour l'ouvrir à la page trouvée.
 - `internal/index` reflète le disque (rescan après chaque modification et toutes les 10 min).
   Tout résultat est revérifié sur le disque avant d'être renvoyé.
 
@@ -126,4 +139,4 @@ identifiants de code en anglais.
 
 ## Disque (`FLOWCLOUD_DATA`, défaut `./data`)
 - `files/<nom>/` : contenu des espaces
-- `.flowcloud/{uploads,trash}/` : interne (même système de fichiers, pour des renommages atomiques)
+- `.flowcloud/{uploads,trash,versions}/` : interne (même système de fichiers, pour des renommages atomiques)

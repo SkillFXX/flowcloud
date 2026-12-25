@@ -70,7 +70,7 @@ services:
 
   # IA locale (module « Intelligence artificielle »). Profil facultatif : « ollama » dans COMPOSE_PROFILES,
   # puis adresse http://ollama:11434/v1 dans Administration → Maintenance → Modules, et télécharger un modèle :
-  #   docker compose exec ollama ollama pull llama3.2
+  #   docker compose exec ollama ollama pull llama3.2   (et bge-m3 pour la recherche par le sens)
   ollama:
     image: ollama/ollama:${OLLAMA_VERSION:-latest}
     profiles: ["ollama"]

@@ -58,12 +58,13 @@ site sur Internet qu'ensuite.
 
 Faire pointer le reverse proxy (HTTPS) vers le port 8090. Il doit transmettre `X-Forwarded-Proto`
 et `X-Forwarded-For` (Nginx Proxy Manager le fait) et accepter des requêtes d'au moins 10 Mo : les
-fichiers sont envoyés par morceaux de 8 Mo.
+fichiers sont envoyés par morceaux de 8 Mo. Pour dessiner à plusieurs en direct, il doit aussi laisser passer les
+WebSockets (« Websockets Support » dans Nginx Proxy Manager) ; sans elles, chacun dessine seul.
 
 ## Modules
 
 Cette page contient aussi la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et des modules facultatifs : l'édition des documents
-(OnlyOffice), la recherche dans le contenu avec OCR (Tika), les dessins, l'IA et l'accès WebDAV. L'administrateur les active ou les désactive dans
+(OnlyOffice), la recherche dans le contenu avec OCR (Tika), les dessins, l'IA, les notifications par e-mail et l'accès WebDAV. L'administrateur les active ou les désactive dans
 **Administration → Maintenance → Modules**, à chaud. Un module dont le service n'est pas installé, pas
 renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
 Désactiver un module ne supprime rien.
@@ -73,6 +74,7 @@ Désactiver un module ne supprime rien.
 | Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
 | Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
 | Dessins | Excalidraw (dans l'interface, rien à installer) | décocher le module dans l'administration |
+| Notifications par e-mail | un serveur SMTP | décocher le module dans l'administration |
 | Intelligence artificielle | Ollama (profil `ollama`), ou Gemini, ChatGPT, tout service compatible OpenAI | ne rien ajouter |
 
 **Intelligence artificielle :** le module résume un fichier (menu d'un fichier → « Résumer »), à partir du texte du
@@ -81,7 +83,25 @@ tout service compatible OpenAI), l'adresse, la clé d'API et le modèle. Pour un
 `COMPOSE_PROFILES`, relancer, télécharger un modèle (`docker compose exec ollama ollama pull llama3.2`) puis
 régler l'adresse `http://ollama:11434/v1`. Avec un service distant, le contenu des fichiers résumés lui est envoyé.
 
+**Recherche par le sens** (facultative, dans le module IA) : retrouve un document par son sujet, sans ses mots exacts. Elle
+demande le module de recherche dans le contenu et un modèle d'« embeddings » : `bge-m3` pour Ollama
+(`docker compose exec ollama ollama pull bge-m3`), `gemini-embedding-001` pour Gemini, `text-embedding-3-small` pour OpenAI.
+Le texte de **tous** les documents est envoyé au service choisi : avec un service distant, il sort de chez vous.
+
+**Notifications par e-mail :** l'administrateur donne un serveur SMTP, un expéditeur et l'adresse du site, puis s'envoie un
+essai. Chacun reçoit alors ce qu'on partage avec lui et les changements dans les fichiers partagés (regroupés), et choisit
+ce qu'il veut dans Paramètres → Préférences.
+
+**Vignettes des documents :** avec OnlyOffice, les documents, tableurs et présentations ont un aperçu de leur première page.
+
 Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
+
+## Corbeille et versions précédentes
+
+La corbeille se vide toute seule après 30 jours. Un fichier remplacé ou modifié dans FlowCloud garde ses versions
+précédentes pendant 30 jours (20 au plus par fichier) : menu du fichier → Détails → Versions. Les deux durées se règlent dans
+Administration → Maintenance. Les versions comptent dans le quota, mais les plus anciennes s'effacent d'elles-mêmes si
+la place manque. Une modification faite directement sur le disque ne crée pas de version.
 
 ## WebDAV
 
@@ -184,6 +204,9 @@ docker compose logs --tail 100 app
 - « permission denied » au démarrage : le dossier des données n'appartient pas à `PUID:PGID`.
 - La recherche ne trouve pas un document : OnlyOffice n'enregistre que quelques secondes après sa
   fermeture ; un fichier déposé à la main sur le disque est détecté en moins de 10 minutes.
+- Un résultat de recherche n'ouvre pas le PDF à la bonne page : il a été analysé par une ancienne version. Dans
+  Maintenance, « Réanalyser tous les documents ».
+- Pas de vignette pour les documents bureautiques : vérifier dans les journaux qu'OnlyOffice accepte le secret (erreur -8 : secret différent).
 
 ## Langues
 

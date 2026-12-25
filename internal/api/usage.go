@@ -21,10 +21,9 @@ import (
 )
 
 const (
-	minDuplicate = 64 << 10  // en dessous, un doublon ne vaut pas la peine d'être signalé
-	sampleSize   = 64 << 10  // début et fin comparés avant de lire un fichier en entier
-	maxGroups    = 100       // groupes de doublons montrés
-	hashTimeout  = time.Hour // une recherche interrompue reprend où elle en était
+	sampleSize  = 64 << 10  // début et fin comparés avant de lire un fichier en entier
+	maxGroups   = 100       // groupes de doublons montrés
+	hashTimeout = time.Hour // une recherche interrompue reprend où elle en était
 )
 
 type typeUsage struct {
@@ -199,8 +198,8 @@ func (s *Server) getDuplicates(w http.ResponseWriter, r *http.Request, u user) e
 func (s *Server) findDuplicates(ctx context.Context, owner int64, job *dupJob) ([][]dupFile, error) {
 	rows, err := s.DB.Query(ctx, `SELECT space_id, path, size, inode, hash, dir FROM (
 			SELECT i.*, sp.dir, count(*) OVER (PARTITION BY i.size) AS same FROM index_files i
-			JOIN spaces sp ON sp.id = i.space_id WHERE sp.owner_id = $1 AND NOT i.is_dir AND i.size >= $2) x
-		WHERE same > 1 ORDER BY size DESC, path`, owner, minDuplicate)
+			JOIN spaces sp ON sp.id = i.space_id WHERE sp.owner_id = $1 AND NOT i.is_dir AND i.size > 0) x
+		WHERE same > 1 ORDER BY size DESC, path`, owner)
 	if err != nil {
 		return nil, err
 	}

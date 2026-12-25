@@ -111,4 +111,17 @@ func TestMarksAndUsage(t *testing.T) {
 	if len(dup.Groups) != 0 {
 		t.Errorf("doublon supprimé encore signalé : %+v", dup.Groups)
 	}
+	// Les petits fichiers comptent aussi ; les fichiers vides, non.
+	for name, text := range map[string]string{"petit.txt": "bonjour", "petit (2).txt": "bonjour", "autre-petit.txt": "bonsoir", "vide.txt": "", "vide (2).txt": ""} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := index.New(server.DB, server.Store, "").Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	search()
+	if len(dup.Groups) != 1 || len(dup.Groups[0]) != 2 || dup.Groups[0][0].Size != 7 {
+		t.Errorf("petits doublons : %+v", dup.Groups)
+	}
 }

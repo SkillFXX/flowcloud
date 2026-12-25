@@ -97,7 +97,7 @@
 		{:else}
 			{#if dup?.searched && !dup.failed}<p class="muted">{t('storage.no_duplicates')}</p>{/if}
 		{/each}
-		<button onclick={search}><CopyCheck size={17} />{t('storage.search_duplicates')}</button>
+		<button class="search" onclick={search}><CopyCheck size={17} />{t('storage.search_duplicates')}</button>
 	{/if}
 
 	{#if info.biggest.length}
@@ -147,8 +147,11 @@
 	.types .muted {
 		font-size: 0.85rem;
 	}
+	.search {
+		margin-top: 0.8rem;
+	}
 	.group {
-		margin: 1rem 0 0;
+		margin: 1rem 0 0.3rem;
 		font-weight: 500;
 	}
 	@media (max-width: 45rem) {

@@ -35,17 +35,18 @@
 	let settings = $state(null);
 	let saved = $state(''); // réglages enregistrés, pour savoir s'il reste des modifications
 	let modules = $state({});
+	let services = $state([]); // installés sur le serveur
 	let queue = $state({ documents: 0, failed: 0, meaning: 0 });
 	let users = $state([]);
 	let message = $state({ text: '', error: false });
 	const dirty = $derived(!!settings && JSON.stringify(settings) !== saved);
 	const notify = (text, error = false) => (message = { text, error });
 
-	// Module, rubrique, nom, dépend d'un service à installer.
+	// Module, rubrique, nom.
 	const overview = [
-		['office', 'documents', t('module.office'), true],
+		['office', 'documents', t('module.office')],
 		['draw', 'documents', t('module.draw')],
-		['content', 'search', t('module.content'), true],
+		['content', 'search', t('module.content')],
 		['ai', 'ai', t('module.ai')],
 		['mail', 'mail', t('module.mail')],
 		['webdav', 'access', t('module.webdav')],
@@ -53,9 +54,10 @@
 	];
 
 	async function refresh(reset) {
-		const { queue: q, modules: m, ...rest } = await api('GET', '/settings');
+		const { queue: q, modules: m, services: s, ...rest } = await api('GET', '/settings');
 		queue = q;
 		modules = m;
+		services = s;
 		if (!reset) return; // la saisie en cours ne bouge pas
 		// Les secrets ne sont jamais renvoyés ; vide : inchangé.
 		Object.assign(rest, { turnstileSecret: '', aiKey: '', mailPassword: '' });
@@ -131,8 +133,8 @@
 				</dl>
 				<h4>{t('admin.features')}</h4>
 				<div class="card modules">
-					{#each overview as [key, section, label, installed] (key)}
-						<button onclick={() => go(section)}><span>{label}</span><ModuleState on={settings[key]} state={modules[key]} {installed} /></button>
+					{#each overview as [key, section, label] (key)}
+						<button onclick={() => go(section)}><span>{label}</span><ModuleState on={settings[key]} state={modules[key]} /></button>
 					{/each}
 				</div>
 			{:else}
@@ -142,7 +144,7 @@
 						save();
 					}}
 				>
-					<AdminSettings section={current[0]} {settings} {modules} {queue} {save} {notify} />
+					<AdminSettings section={current[0]} {settings} {modules} {services} {queue} {save} {notify} />
 					<button hidden aria-hidden="true" tabindex="-1">{t('editor.save')}</button>
 				</form>
 			{/if}

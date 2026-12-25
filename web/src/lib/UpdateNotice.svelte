@@ -28,7 +28,7 @@
 {#if open}
 	<Modal title={t('update.title')} onclose={() => (open = false)}>
 		<p>{t('update.on_server')}</p>
-		<pre>./update.sh</pre>
+		<pre>./install.sh update</pre>
 		<p class="muted">{@html t('update.script_help')}</p>
 		<p><a href={update.url} target="_blank" rel="noreferrer">{t('update.changes')}</a></p>
 	</Modal>

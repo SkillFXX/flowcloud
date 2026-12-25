@@ -38,11 +38,7 @@ func main() {
 		log.Fatal("stockage : ", err)
 	}
 
-	// TIKA_URL vide ou "off" : recherche sur les noms seulement.
-	tika := cmp.Or(os.Getenv("TIKA_URL"), "http://127.0.0.1:9998")
-	if tika == "off" {
-		tika = ""
-	}
+	services, tika, officeInternal := installedServices()
 	indexer := index.New(pool, store, tika)
 	// Avant d'ouvrir le site : les photos des anciennes versions rejoignent « Mes fichiers ».
 	if err := indexer.MoveLibraries(ctx); err != nil {
@@ -51,9 +47,12 @@ func main() {
 	go indexer.Run(ctx)
 
 	commit, date := installed()
-	app := &api.Server{Changed: indexer.Kick, Revision: commit, Released: date, ContentState: indexer.State, DB: pool, Store: store, Web: web.Files(), Locales: web.Locales(), Secure: os.Getenv("FLOWCLOUD_SECURE") == "1",
-		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), InternalURL: os.Getenv("ONLYOFFICE_INTERNAL_URL"), Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
+	app := &api.Server{Changed: indexer.Kick, Services: services, Revision: commit, Released: date, ContentState: indexer.State, DB: pool, Store: store, Web: web.Files(), Locales: web.Locales(), Secure: os.Getenv("FLOWCLOUD_SECURE") == "1",
+		Office: office.Config{URL: os.Getenv("ONLYOFFICE_URL"), InternalURL: officeInternal, Secret: os.Getenv("ONLYOFFICE_JWT_SECRET"),
 			PublicURL: os.Getenv("FLOWCLOUD_PUBLIC_URL")}}
+	if err := app.ImportOfficeURL(ctx); err != nil {
+		log.Print("adresse d'OnlyOffice : ", err)
+	}
 	go app.Housekeep(ctx)
 	go app.MailLoop(ctx)
 	go app.EmbedLoop(ctx)

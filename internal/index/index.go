@@ -339,7 +339,7 @@ func (x *Indexer) countFailure(key fileKey) int {
 // State : « unconfigured » sans Tika, « down » s'il ne répond pas, sinon « ok » (vérifié toutes les 20 s).
 func (x *Indexer) State(ctx context.Context) string {
 	if x.Tika == "" {
-		return "unconfigured"
+		return "missing"
 	}
 	x.stateMu.Lock()
 	defer x.stateMu.Unlock()

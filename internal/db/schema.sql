@@ -175,6 +175,8 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS update_check boolean NOT NULL DEFA
 ALTER TABLE settings DROP COLUMN IF EXISTS photos, DROP COLUMN IF EXISTS workers, DROP COLUMN IF EXISTS threads,
     DROP COLUMN IF EXISTS transcode;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS office boolean NOT NULL DEFAULT true;
+-- Adresse d'OnlyOffice pour le navigateur ; NULL : jamais réglée, celle du fichier .env (anciennes versions) sert.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS office_url text;
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS webdav boolean NOT NULL DEFAULT false;
 -- Dessins (Excalidraw, dans l'interface) : sans service à installer, activé par défaut.
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS draw boolean NOT NULL DEFAULT true;

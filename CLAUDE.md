@@ -72,8 +72,13 @@ identifiants de code en anglais.
 - Édition (OnlyOffice) et contenu/OCR (Tika) s'activent à chaud dans Administration
   → Fonctions (`settings.office/content`). Un module activé dont le service manque ou ne répond pas est
   indisponible (« Non installé », « À configurer » ou « Ne répond pas » dans l'administration, caché ailleurs). Désactiver ne supprime rien.
-- FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. OnlyOffice et Tika sont aussi des
-  profils de `compose.yaml` (`COMPOSE_PROFILES`) ; sans Tika, `TIKA_URL=off`.
+- **`.env` = ce qui est installé (rempli par `install.sh`), administration = ce qui est activé et réglé.** Un nouveau réglage va dans
+  `settings`, pas dans `.env`, sauf si un autre conteneur en a besoin (secret OnlyOffice). Installation minimale par défaut.
+- FlowCloud doit fonctionner sans chacun, sans erreur ni bouton inutile. Services facultatifs = profils de `compose.yaml` ; l'application les
+  connaît par `FLOWCLOUD_SERVICES` (`cmd/flowcloud/env.go`). États : `missing` (non installé), `unconfigured`, `down`, `ok`.
+  Désactiver un module n'arrête pas son conteneur : l'administration le dit et renvoie à `install.sh`.
+- `install.sh` (sh, sans dépendance) : installer, modifier les services, mettre à jour (`update`). Un nouveau service s'ajoute à `SERVICES`
+  et `describe`. Retirer un profil ne l'arrête pas (`up -d` l'ignore) : `set_services` le fait. Après `git pull`, il se relance lui-même.
 - Turnstile (connexion) : clés dans `settings` (la clé secrète ne sort jamais du serveur), vérifié dans `login`
   (`turnstile.go`) ; WebDAV (Basic) n'est pas concerné ; `FLOWCLOUD_TURNSTILE=off` coupe la vérification en secours.
 - Dessins : module `settings.draw` (activé par défaut, rien à installer). Excalidraw (React, `@excalidraw/excalidraw`) est dans
@@ -94,7 +99,6 @@ identifiants de code en anglais.
 - WebDAV (`settings.webdav`, désactivé par défaut), sans service à installer.
 - `/api/status` donne `office`, `content`, `webdav`, `draw`, `ai`, `mail`, `meaning` (activé ET disponible) ; l'interface les lit dans `features`
   (`api.js`). Toute fonction dépendant d'un service doit s'y brancher (`internal/api/modules.go`).
-  `update.sh` garde Tika aux installations existantes.
 
 ## WebDAV
 - `/dav/` (`internal/api/dav.go`, `golang.org/x/net/webdav`), hors du filtre `protect` : authentification Basic à chaque
@@ -108,7 +112,7 @@ identifiants de code en anglais.
   et ne sont rangés qu'une fois complets.
 
 ## OnlyOffice et exposition
-- Configuration dans `.env` (ignoré par git, ne jamais afficher le secret).
+- Secret dans `.env` (ignoré par git, ne jamais l'afficher) ; adresse pour le navigateur dans l'administration (`settings.office_url`).
 - En production, `compose.yaml` installe un OnlyOffice propre à FlowCloud ; en interne : `ONLYOFFICE_INTERNAL_URL`.
 - Édition : docx, xlsx, pptx. Les autres formats bureautiques sont en lecture seule.
 - Le premier compte (administrateur) se crée par un formulaire à la première ouverture, depuis
@@ -132,7 +136,7 @@ identifiants de code en anglais.
 ## Traitements et mises à jour
 - Les réglages de traitement, OCR compris, sont à chaud dans la table `settings` (administration), pas dans `.env`.
   Tika les reçoit à chaque requête (`allowPerRequestConfig`, Tika non exposé) ; `numClients: 2`.
-- Mise à jour : comparaison du commit installé avec `main` sur GitHub ; `update.sh`. Pas de bouton
+- Mise à jour : comparaison du commit installé avec `main` sur GitHub ; `install.sh update`. Pas de bouton
   qui reconstruit (il faudrait donner le socket Docker à l'application).
 - Vignettes (images, vidéos, PDF) : libvips et FFmpeg, dans l'image `flowcloud-tools` (`Dockerfile.dev`) : `make run`
   et `make test` passent par elle. Cache dans `data/.flowcloud/cache/`.

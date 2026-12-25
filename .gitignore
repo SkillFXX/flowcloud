@@ -10,3 +10,6 @@ web/build/*
 /*.tar.gz
 /*.dump
 web/static/excalidraw/
+/sauvegardes/
+/.env.*
+!/.env.example

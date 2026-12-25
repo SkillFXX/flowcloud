@@ -23,7 +23,9 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		AIURL              string            `json:"aiURL"`
 		AIModel            string            `json:"aiModel"`
 		AIKeySet           bool              `json:"aiKeySet"`
-		Modules            map[string]string `json:"modules"` // état du service de chaque module
+		Modules            map[string]string `json:"modules"`  // état du service de chaque module
+		Services           []string          `json:"services"` // installés avec FlowCloud
+		OfficeURL          string            `json:"officeURL"`
 		TrashDays          int               `json:"trashDays"`
 		VersionDays        int               `json:"versionDays"`
 		AISearch           bool              `json:"aiSearch"`
@@ -49,6 +51,8 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request, _ user) err
 	if out.Office, _, err = s.choices(r.Context()); err != nil {
 		return err
 	}
+	out.OfficeURL = s.officeConfig(r.Context()).URL
+	out.Services = append([]string{}, s.Services...)
 	out.WebDAV = s.webdavOn(r.Context())
 	out.Draw = s.drawOn(r.Context())
 	err = s.DB.QueryRow(r.Context(), `SELECT turnstile, turnstile_site, turnstile_secret <> '',
@@ -78,6 +82,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		index.Settings
 		mailInput
 		Office          *bool   `json:"office"` // absent : inchangé
+		OfficeURL       *string `json:"officeURL"`
 		WebDAV          *bool   `json:"webdav"`
 		Draw            *bool   `json:"draw"`
 		Turnstile       *bool   `json:"turnstile"`
@@ -115,6 +120,11 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 			return fail(http.StatusBadRequest, err.Error())
 		}
 	}
+	if in.OfficeURL != nil {
+		if validAIURL(strings.TrimSpace(*in.OfficeURL)) != nil {
+			return fail(http.StatusBadRequest, "adresse d'OnlyOffice invalide")
+		}
+	}
 	for _, l := range strings.Split(in.Languages, "+") {
 		if !slices.Contains(index.OCRLanguages, l) {
 			return fail(http.StatusBadRequest, "choisissez au moins une langue pour l'OCR")
@@ -128,9 +138,10 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request, _ user) err
 		ai_key = COALESCE(nullif($15, ''), ai_key), draw = COALESCE($16, draw),
 		trash_since = CASE WHEN $17 <> trash_days THEN now() ELSE trash_since END,
 		trash_days = COALESCE($17, trash_days), version_days = COALESCE($18, version_days),
-		ai_search = COALESCE($19, ai_search), ai_embed_model = COALESCE($20, ai_embed_model)`,
+		ai_search = COALESCE($19, ai_search), ai_embed_model = COALESCE($20, ai_embed_model),
+		office_url = COALESCE($21, office_url)`,
 		in.Content, in.OCR, in.Languages, in.Documents, in.UpdateCheck, in.Office, in.WebDAV, in.Turnstile, trimmed(in.TurnstileSite), trimmed(in.TurnstileSecret),
-		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays, in.AISearch, trimmed(in.AIEmbedModel)); err != nil {
+		in.AI, trimmed(in.AIProvider), trimmed(in.AIURL), trimmed(in.AIModel), trimmed(in.AIKey), in.Draw, in.TrashDays, in.VersionDays, in.AISearch, trimmed(in.AIEmbedModel), trimmed(in.OfficeURL)); err != nil {
 		return err
 	}
 	if err := s.saveMail(r.Context(), in.mailInput); err != nil {

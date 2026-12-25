@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"flowcloud/internal/office"
 )
 
 // Modules facultatifs : l'administrateur les active ou non (table settings). Un module activé dont
@@ -14,7 +16,8 @@ import (
 // l'administration le signale.
 const (
 	stateOK           = "ok"
-	stateUnconfigured = "unconfigured" // service non installé ou non renseigné
+	stateUnconfigured = "unconfigured" // il reste un réglage à remplir
+	stateMissing      = "missing"      // le service n'est pas installé (voir install.sh)
 	stateDown         = "down"         // configuré, mais ne répond pas
 )
 
@@ -23,13 +26,15 @@ type moduleCache struct {
 	at      time.Time
 	office  bool
 	content bool
-	webdav  bool
-	draw    bool
-	captcha bool // Turnstile
-	site    string
-	secret  string
-	ai      aiConfig
-	probes  map[string]probe
+	// officeURL : adresse d'OnlyOffice réglée dans l'administration.
+	officeURL *string
+	webdav    bool
+	draw      bool
+	captcha   bool // Turnstile
+	site      string
+	secret    string
+	ai        aiConfig
+	probes    map[string]probe
 }
 
 type probe struct {
@@ -38,15 +43,15 @@ type probe struct {
 }
 
 // choices lit les choix de l'administrateur (gardés quelques secondes).
-func (s *Server) choices(ctx context.Context) (office, content bool, err error) {
+func (s *Server) choices(ctx context.Context) (officeOn, contentOn bool, err error) {
 	c := &s.modules
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) > 3*time.Second || c.at.IsZero() {
 		err = s.DB.QueryRow(ctx, `SELECT office, content, webdav, turnstile, turnstile_site, turnstile_secret,
-			ai, ai_url, ai_key, ai_model, draw, ai_search, ai_embed_model FROM settings`).
+			ai, ai_url, ai_key, ai_model, draw, ai_search, ai_embed_model, office_url FROM settings`).
 			Scan(&c.office, &c.content, &c.webdav, &c.captcha, &c.site, &c.secret,
-				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw, &c.ai.Search, &c.ai.EmbedModel)
+				&c.ai.On, &c.ai.URL, &c.ai.Key, &c.ai.Model, &c.draw, &c.ai.Search, &c.ai.EmbedModel, &c.officeURL)
 		if err != nil {
 			return true, true, err
 		}
@@ -123,13 +128,40 @@ func (s *Server) reachable(url string) bool {
 	return ok
 }
 
-func (s *Server) officeState() string {
-	if !s.Office.Enabled() {
+// officeConfig : le secret vient de l'installation (.env), l'adresse des réglages.
+func (s *Server) officeConfig(ctx context.Context) office.Config {
+	conf := s.Office
+	if _, _, err := s.choices(ctx); err != nil {
+		return conf
+	}
+	s.modules.mu.Lock()
+	defer s.modules.mu.Unlock()
+	if s.modules.officeURL != nil {
+		conf.URL = *s.modules.officeURL
+	}
+	return conf
+}
+
+// ImportOfficeURL reprend dans les réglages l'adresse que les anciennes versions lisaient dans .env.
+func (s *Server) ImportOfficeURL(ctx context.Context) error {
+	if s.Office.URL == "" {
+		return nil
+	}
+	_, err := s.DB.Exec(ctx, `UPDATE settings SET office_url = $1 WHERE office_url IS NULL`, s.Office.URL)
+	return err
+}
+
+func (s *Server) officeState(ctx context.Context) string {
+	conf := s.officeConfig(ctx)
+	if conf.Secret == "" || conf.PublicURL == "" {
+		return stateMissing
+	}
+	if conf.URL == "" {
 		return stateUnconfigured
 	}
-	base := strings.TrimRight(s.Office.InternalURL, "/")
+	base := strings.TrimRight(conf.InternalURL, "/")
 	if base == "" {
-		base = strings.TrimRight(s.Office.URL, "/")
+		base = strings.TrimRight(conf.URL, "/")
 	}
 	if !s.reachable(base + "/healthcheck") {
 		return stateDown
@@ -146,7 +178,7 @@ func (s *Server) contentState(ctx context.Context) string {
 
 // moduleStates : l'état du service de chaque module, indépendamment du choix de l'administrateur.
 func (s *Server) moduleStates(ctx context.Context) map[string]string {
-	return map[string]string{"office": s.officeState(), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "mail": s.mailState(ctx), "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
+	return map[string]string{"office": s.officeState(ctx), "content": s.contentState(ctx), "webdav": stateOK, "draw": stateOK, "mail": s.mailState(ctx), "turnstile": s.turnstileState(ctx), "ai": s.aiState(ctx)}
 }
 
 func (s *Server) turnstileState(ctx context.Context) string {

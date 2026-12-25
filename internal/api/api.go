@@ -43,6 +43,8 @@ type Server struct {
 	Changed func()
 	// Revision est le commit installé ; GitHub remplace l'adresse de son API dans les tests.
 	Revision string
+	// Services : ceux installés avec FlowCloud (COMPOSE_PROFILES), pour l'administration.
+	Services []string
 	Released string // date de ce commit
 	GitHub   string
 

@@ -27,32 +27,20 @@ git clone https://github.com/SkillFXX/flowcloud.git
 Puis, dans le dossier `flowcloud` :
 
 ```bash
-cp .env.example .env
+./install.sh
 ```
 
-Compléter `.env`. `DB_PASSWORD` est obligatoire :
-
-```bash
-openssl rand -hex 24
-```
-
-FlowCloud tourne avec l'utilisateur `PUID:PGID` (1000 par défaut), à qui doit appartenir le dossier
-des données (`DATA_DIR`). Le créer **avant le premier lancement**, avec les mêmes numéros que dans
-`.env`, sinon FlowCloud ne peut pas y écrire et redémarre en boucle :
-
-```bash
-sudo install -d -o 1000 -g 1000 /srv/flowcloud-data
-```
-
-Lancer (la première fois, la construction prend plusieurs minutes) :
-
-```bash
-docker compose up -d --build
-```
+Le script demande le dossier des fichiers, le port et les services voulus, puis installe tout. Rien n'est obligatoire :
+sans service, FlowCloud tourne seul avec sa base. La construction prend plusieurs minutes la première fois.
 
 Ouvrir `http://adresse-du-serveur:8090` et **créer tout de suite le compte administrateur** : tant
 qu'il n'existe pas, la première personne qui ouvre la page devient administrateur. Ne publiez le
 site sur Internet qu'ensuite.
+
+**Plus tard :** relancer `./install.sh` pour mettre à jour, ajouter ou retirer des services, ou changer le port.
+
+**Sans le script :** copier `.env.example` en `.env`, le remplir, créer le dossier `DATA_DIR` au nom de `PUID:PGID`, puis
+`docker compose up -d --build`.
 
 ## Accès depuis l'extérieur
 
@@ -61,27 +49,30 @@ et `X-Forwarded-For` (Nginx Proxy Manager le fait) et accepter des requêtes d'a
 fichiers sont envoyés par morceaux de 8 Mo. Pour dessiner à plusieurs en direct, il doit aussi laisser passer les
 WebSockets (« Websockets Support » dans Nginx Proxy Manager) ; sans elles, chacun dessine seul.
 
-## Modules
+## Services et fonctions
 
-Cette page contient aussi la vérification anti-robot Cloudflare Turnstile à la connexion (clé de site et clé secrète du tableau de bord Cloudflare ; si Cloudflare est injoignable plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et relancer), et des modules facultatifs : l'édition des documents
-(OnlyOffice), la recherche dans le contenu avec OCR (Tika), les dessins, l'IA, les notifications par e-mail et l'accès WebDAV. L'administrateur les active ou les désactive dans
-**Administration → Fonctions**, à chaud. Un module dont le service n'est pas installé, pas
-renseigné ou ne répond pas est affiché **indisponible** et reste caché pour tout le monde, sans message d'erreur.
-Désactiver un module ne supprime rien.
+Deux endroits, deux rôles :
 
-| Module | Service | Pour ne pas l'installer |
-|---|---|---|
-| Édition des documents | OnlyOffice | retirer `onlyoffice` de `COMPOSE_PROFILES`, vider `ONLYOFFICE_URL` et `ONLYOFFICE_JWT_SECRET` |
-| Recherche dans le contenu | Apache Tika | retirer `tika` de `COMPOSE_PROFILES` et mettre `TIKA_URL=off` |
-| Dessins | Excalidraw (dans l'interface, rien à installer) | décocher le module dans l'administration |
-| Notifications par e-mail | un serveur SMTP | décocher le module dans l'administration |
-| Intelligence artificielle | Ollama (profil `ollama`), ou Gemini, ChatGPT, tout service compatible OpenAI | ne rien ajouter |
+- **`./install.sh`** (fichier `.env`) : ce qui est **installé** sur le serveur ;
+- **Administration**, dans le site : ce qui est **activé**, et tous les réglages.
+
+| Fonction | À installer |
+|---|---|
+| Édition des documents et leurs vignettes | OnlyOffice |
+| Recherche dans le contenu, OCR | Tika |
+| Intelligence artificielle | Ollama, ou rien avec un service distant (Gemini, ChatGPT, compatible OpenAI) |
+| Dessins, WebDAV, e-mails, anti-robot | rien |
+
+Une fonction dont le service manque est cachée pour tout le monde. Désactiver une fonction ne supprime rien, mais
+n'arrête pas son service : pour libérer sa mémoire, le retirer avec `./install.sh`. Les données du service sont gardées.
+
+**Anti-robot (Cloudflare Turnstile) :** clé de site et clé secrète du tableau de bord Cloudflare. Si Cloudflare est injoignable,
+plus personne ne peut se connecter : mettre `FLOWCLOUD_TURNSTILE=off` dans `.env` et lancer `docker compose up -d`.
 
 **Intelligence artificielle :** le module résume un fichier (menu d'un fichier → « Résumer »), à partir du texte du
 fichier ou de celui qu'a extrait Tika. L'administrateur choisit le fournisseur (Ollama, Google Gemini, OpenAI ou
-tout service compatible OpenAI), l'adresse, la clé d'API et le modèle. Pour une IA locale, ajouter `ollama` à
-`COMPOSE_PROFILES`, relancer, télécharger un modèle (`docker compose exec ollama ollama pull llama3.2`) puis
-régler l'adresse `http://ollama:11434/v1`. Avec un service distant, le contenu des fichiers résumés lui est envoyé.
+tout service compatible OpenAI), l'adresse, la clé d'API et le modèle. Pour une IA locale, installer Ollama
+avec `./install.sh`, qui propose aussi les modèles. Avec un service distant, le contenu des fichiers résumés lui est envoyé.
 
 **Recherche par le sens** (facultative, dans le module IA) : retrouve un document par son sujet, sans ses mots exacts. Elle
 demande le module de recherche dans le contenu et un modèle d'« embeddings » : `bge-m3` pour Ollama
@@ -94,8 +85,6 @@ ce qu'il veut dans Paramètres → Préférences.
 
 **Vignettes des documents :** avec OnlyOffice, les documents, tableurs et présentations ont un aperçu de leur première page.
 Ils sont préparés en arrière-plan, un à la fois.
-
-Après un changement de profils : `docker compose up -d`. Sans OCR ni édition, FlowCloud demande beaucoup moins de mémoire.
 
 ## Corbeille et versions précédentes
 
@@ -130,20 +119,18 @@ limiter la taille des envois (nginx : `client_max_body_size 0;` et `proxy_reques
 
 ## OnlyOffice (édition des documents)
 
-OnlyOffice est installé avec FlowCloud. Il reste à renseigner deux lignes dans `.env` :
+L'installer avec `./install.sh`, puis enregistrer son adresse **vue par le navigateur** dans Administration → Documents :
 
-- `ONLYOFFICE_JWT_SECRET` : un secret nouveau (`openssl rand -hex 32`) ;
-- `ONLYOFFICE_URL` : son adresse **vue par le navigateur**. Sur le réseau local,
-  `http://adresse-du-serveur:8091`. Depuis Internet, il lui faut son propre nom de domaine en HTTPS
-  (par exemple `bureau.exemple.fr`), que le reverse proxy envoie vers le port 8091, avec la prise en
-  charge des WebSockets. Un FlowCloud en HTTPS ne peut pas ouvrir un OnlyOffice en HTTP.
+- sur le réseau local, `http://adresse-du-serveur:8091` ;
+- depuis Internet, il lui faut son propre nom de domaine en HTTPS (par exemple `bureau.exemple.fr`), que le reverse proxy
+  envoie vers le port 8091, avec la prise en charge des WebSockets. Un FlowCloud en HTTPS ne peut pas ouvrir un OnlyOffice en HTTP.
 
 FlowCloud et OnlyOffice se parlent par le réseau interne de Docker : il n'y a rien d'autre à régler.
 Son premier démarrage prend une ou deux minutes.
 
-**Utiliser un OnlyOffice existant :** dans `.env`, laisser `COMPOSE_PROFILES` vide, donner son
-adresse et son secret, ajouter `ONLYOFFICE_INTERNAL_URL=` (vide) et mettre dans
-`FLOWCLOUD_PUBLIC_URL` l'adresse à laquelle il peut joindre FlowCloud.
+**Utiliser un OnlyOffice existant :** ne pas l'installer avec le script. Dans `.env`, donner son secret
+(`ONLYOFFICE_JWT_SECRET`) et l'adresse à laquelle il peut joindre FlowCloud (`FLOWCLOUD_PUBLIC_URL`), lancer
+`docker compose up -d`, puis enregistrer son adresse dans l'administration.
 
 **Sans édition :** voir « Modules » ci-dessus.
 
@@ -188,13 +175,12 @@ Quand une version plus récente est publiée, l'administrateur en est prévenu e
 latérale (désactivable dans Administration → Mises à jour). Sur le serveur, dans le dossier de FlowCloud :
 
 ```bash
-./update.sh
+./install.sh update
 ```
 
-Le script sauvegarde la base (`sauvegarde-avant-mise-a-jour.dump`), récupère le code avec git, fait
-enregistrer les documents ouverts, reconstruit et relance. La base et les fichiers sont conservés ;
-la base s'adapte toute seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec
-l'ancienne version.
+Le script sauvegarde la base (dans `sauvegardes/`, les trois dernières sont gardées), récupère le code avec git, fait
+enregistrer les documents ouverts, reconstruit et relance. La base et les fichiers sont conservés ; la base s'adapte toute
+seule au démarrage. Pour revenir en arrière, restaurer la sauvegarde avec l'ancienne version. `./update.sh` fait la même chose.
 
 **Depuis une version avec photothèque :** FlowCloud ne gère plus les photos à part (des outils comme
 [Immich](https://immich.app) le font mieux). Au premier démarrage, « Mes photos » devient le dossier `Photos`

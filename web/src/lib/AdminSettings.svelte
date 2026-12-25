@@ -6,7 +6,7 @@
 	import ModuleCard from './ModuleCard.svelte';
 	import UpdateNotice from './UpdateNotice.svelte';
 
-	let { section, settings, modules, queue, save, notify } = $props();
+	let { section, settings, modules, services, queue, save, notify } = $props();
 	let models = $state([]);
 	let version = $state(null);
 	$effect(() => {
@@ -41,6 +41,8 @@
 	const loadModels = () => save(async () => (models = await api('GET', '/ai/models')));
 	const testMail = () => save(() => api('POST', '/mail/test'), t('module.mail_sent'));
 
+	const localOffice = `http://${location.hostname}:8091`; // port d'OnlyOffice dans compose.yaml
+
 	const spans = (now) => [...new Set([7, 30, 90, 365, 0, now])];
 	const languages = { fra: t('ocr.fra'), eng: t('ocr.eng'), deu: t('ocr.deu'), spa: t('ocr.spa'), ita: t('ocr.ita'), jpn: t('ocr.jpn') };
 	const chosen = $derived(settings.languages.split('+'));
@@ -60,10 +62,17 @@
 </script>
 
 {#if section === 'documents'}
-	<ModuleCard title={t('module.office')} bind:on={settings.office} state={modules.office} installed />
+	<ModuleCard title={t('module.office')} bind:on={settings.office} state={modules.office} running={services.includes('onlyoffice') ? 'OnlyOffice' : ''}>
+		<label class="setting"><span>{t('module.office_url')}</span><input type="url" autocomplete="off" bind:value={settings.officeURL} /></label>
+		{#if !settings.officeURL && location.protocol === 'http:'}
+			<div class="setting"><span></span><button type="button" onclick={() => (settings.officeURL = localOffice)}>{t('module.use', { value: localOffice })}</button></div>
+		{:else if location.protocol === 'https:' && !settings.officeURL.startsWith('https:')}
+			<p class="muted">{t('module.office_https')}</p>
+		{/if}
+	</ModuleCard>
 	<ModuleCard title={t('module.draw')} bind:on={settings.draw} state={modules.draw} />
 {:else if section === 'search'}
-	<ModuleCard title={t('module.content')} bind:on={settings.content} state={modules.content} installed>
+	<ModuleCard title={t('module.content')} bind:on={settings.content} state={modules.content} running={services.includes('tika') ? 'Tika' : ''}>
 		<label class="setting"><span>{t('processing.ocr')}</span><input type="checkbox" role="switch" bind:checked={settings.ocr} /></label>
 		{#if settings.ocr}
 			<div class="setting">
@@ -87,13 +96,14 @@
 		</div>
 	</ModuleCard>
 {:else if section === 'ai'}
-	<ModuleCard title={t('module.ai')} bind:on={settings.ai} state={modules.ai}>
+	<ModuleCard title={t('module.ai')} bind:on={settings.ai} state={modules.ai} running={services.includes('ollama') ? 'Ollama' : ''}>
 		<label class="setting"><span>{t('module.ai_provider')}</span>
 			<select value={settings.aiProvider} onchange={(e) => pickProvider(e.currentTarget.value)}>
 				{#each providers as [code, label] (code)}<option value={code}>{label}</option>{/each}
 			</select>
 		</label>
 		<label class="setting"><span>{t('module.ai_url')}</span><input type="url" autocomplete="off" bind:value={settings.aiURL} /></label>
+		{#if settings.aiURL === presets.ollama && !services.includes('ollama')}<p class="muted">Ollama : {t('module.install')} <code>./install.sh</code></p>{/if}
 		<label class="setting"><span>{t('module.ai_key')}</span>
 			<input type="password" autocomplete="new-password" placeholder={settings.aiKeySet ? t('module.turnstile_saved') : ''} bind:value={settings.aiKey} />
 		</label>
@@ -106,7 +116,7 @@
 				<input type="text" list="ai-models" autocomplete="off" placeholder={embedModels[settings.aiProvider]} bind:value={settings.aiEmbedModel} />
 			</label>
 			{#if queue.meaning}<div class="setting"><span>{t('processing.meaning')}</span><span class="muted">{queue.meaning}</span></div>{/if}
-			{#if !settings.content || modules.content === 'unconfigured'}<p class="muted">{t('module.ai_search_content')}</p>{/if}
+			{#if !settings.content || modules.content === 'missing'}<p class="muted">{t('module.ai_search_content')}</p>{/if}
 		{/if}
 		{#if external}<p class="muted">{t(settings.aiSearch ? 'module.ai_external_all' : 'module.ai_external')}</p>{/if}
 		<datalist id="ai-models">{#each models as m (m)}<option value={m}></option>{/each}</datalist>

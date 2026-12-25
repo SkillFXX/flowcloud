@@ -62,9 +62,10 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u user) 
 
 // editor renvoie la configuration signée avec laquelle le navigateur ouvre l'éditeur.
 func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
+	conf := s.officeConfig(r.Context())
 	if officeOn, _, err := s.choices(r.Context()); err != nil {
 		return err
-	} else if !s.Office.Enabled() || !officeOn {
+	} else if !conf.Enabled() || !officeOn {
 		return fail(http.StatusNotFound, "OnlyOffice n'est pas disponible")
 	}
 	s.tree.Lock()
@@ -92,7 +93,7 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	public := strings.TrimRight(s.Office.PublicURL, "/") + "/api/onlyoffice"
+	public := strings.TrimRight(conf.PublicURL, "/") + "/api/onlyoffice"
 	mode := "view"
 	if edit {
 		mode = "edit"
@@ -110,12 +111,12 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, u user) error {
 			"user":        map[string]any{"id": strconv.FormatInt(u.ID, 10), "name": s.displayName(r.Context(), u.Username)},
 		},
 	}
-	signed, err := office.Sign(s.Office.Secret, config)
+	signed, err := office.Sign(conf.Secret, config)
 	if err != nil {
 		return err
 	}
 	config["token"] = signed
-	return writeJSON(w, http.StatusOK, map[string]any{"server": strings.TrimRight(s.Office.URL, "/"), "config": config})
+	return writeJSON(w, http.StatusOK, map[string]any{"server": strings.TrimRight(conf.URL, "/"), "config": config})
 }
 
 func (s *Server) fileSecret() string { return "flowcloud-file:" + s.Office.Secret }
@@ -171,7 +172,7 @@ func (s *Server) officeFile(w http.ResponseWriter, r *http.Request) error {
 		Path  string
 		Inode int64
 	}
-	if !s.Office.Enabled() || office.Verify(s.fileSecret(), r.URL.Query().Get("t"), &claims) != nil {
+	if !s.officeConfig(r.Context()).Enabled() || office.Verify(s.fileSecret(), r.URL.Query().Get("t"), &claims) != nil {
 		return errForbidden
 	}
 	var d doc
@@ -227,7 +228,7 @@ func (s *Server) verifiedCallback(w http.ResponseWriter, r *http.Request) (callb
 // officeCallback enregistre le document modifié.
 // Statuts : 2 = prêt à enregistrer, 6 = enregistrement intermédiaire, 4 = fermé sans changement.
 func (s *Server) officeCallback(w http.ResponseWriter, r *http.Request) error {
-	if !s.Office.Enabled() {
+	if !s.officeConfig(r.Context()).Enabled() {
 		return errForbidden
 	}
 	cb, err := s.verifiedCallback(w, r)
@@ -255,7 +256,7 @@ func (s *Server) saveDocument(r *http.Request, cb callback) error {
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	// Téléchargement hors verrou : il peut être long.
-	if err := s.Office.Download(r.Context(), cb.URL, tmp); err != nil {
+	if err := s.officeConfig(r.Context()).Download(r.Context(), cb.URL, tmp); err != nil {
 		return err
 	}
 	if err := tmp.Chmod(0o640); err != nil {

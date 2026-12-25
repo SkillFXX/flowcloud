@@ -14,13 +14,14 @@ services:
       TZ: ${TZ:-Europe/Paris}
       FLOWCLOUD_DB: postgres://flowcloud@db:5432/flowcloud?sslmode=disable
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
-      # Analyse du contenu des documents (profil « tika »). « off » : recherche sur les noms seulement.
-      TIKA_URL: ${TIKA_URL-http://tika:9998}
+      # Services installés (voir install.sh). Les deux adresses suivantes ne servent que pour un service installé ailleurs.
+      FLOWCLOUD_SERVICES: ${COMPOSE_PROFILES:-}
+      TIKA_URL: ${TIKA_URL:-}
+      ONLYOFFICE_INTERNAL_URL: ${ONLYOFFICE_INTERNAL_URL:-}
       # Adresse par laquelle OnlyOffice joint FlowCloud (réseau interne par défaut).
       FLOWCLOUD_PUBLIC_URL: ${FLOWCLOUD_PUBLIC_URL:-http://app:8090}
-      # Adresse d'OnlyOffice pour le navigateur, puis pour FlowCloud.
+      # Ancien réglage, repris une fois dans l'administration.
       ONLYOFFICE_URL: ${ONLYOFFICE_URL:-}
-      ONLYOFFICE_INTERNAL_URL: ${ONLYOFFICE_INTERNAL_URL-http://onlyoffice}
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
     depends_on:
       db:
@@ -39,7 +40,7 @@ services:
       interval: 3s
       retries: 40
 
-  # Édition des documents. Retirer « onlyoffice » de COMPOSE_PROFILES pour s'en passer.
+  # Édition des documents (facultatif).
   onlyoffice:
     image: onlyoffice/documentserver:${ONLYOFFICE_VERSION:-9.4}
     profiles: ["onlyoffice"]
@@ -54,8 +55,7 @@ services:
       - onlyoffice-data:/var/www/onlyoffice/Data
       - onlyoffice-lib:/var/lib/onlyoffice
 
-  # Lecture du texte des documents et OCR, pour la recherche.
-  # Retirer « tika » de COMPOSE_PROFILES (et mettre TIKA_URL=off) pour s'en passer.
+  # Lecture du texte des documents et OCR, pour la recherche (facultatif).
   tika:
     image: apache/tika:${TIKA_VERSION:-4.3.0-full}
     profiles: ["tika"]
@@ -68,9 +68,7 @@ services:
       # Un cœur par document ; leur nombre se règle dans FlowCloud.
       OMP_THREAD_LIMIT: "1"
 
-  # IA locale (module « Intelligence artificielle »). Profil facultatif : « ollama » dans COMPOSE_PROFILES,
-  # puis adresse http://ollama:11434/v1 dans Administration → Intelligence artificielle, et télécharger un modèle :
-  #   docker compose exec ollama ollama pull llama3.2   (et bge-m3 pour la recherche par le sens)
+  # IA locale (facultatif). Adresse à donner dans l'administration : http://ollama:11434/v1
   ollama:
     image: ollama/ollama:${OLLAMA_VERSION:-latest}
     profiles: ["ollama"]

@@ -346,7 +346,7 @@ func (s *Server) searchStatus(w http.ResponseWriter, r *http.Request, u user) er
 		return err
 	}
 	state := s.contentState(r.Context())
-	if !contentOn || state == stateUnconfigured {
+	if !contentOn || state == stateMissing {
 		pending, failed = 0, 0
 	}
 	return writeJSON(w, http.StatusOK, map[string]any{"pending": pending, "failed": failed,

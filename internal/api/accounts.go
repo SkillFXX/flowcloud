@@ -105,8 +105,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Un module n'apparaît que s'il est activé et que son service répond.
 	out := map[string]any{"configured": configured, "user": nil,
-		"office":  officeOn && s.officeState() == stateOK,
-		"content": contentOn && s.contentState(r.Context()) != stateUnconfigured,
+		"office":  officeOn && s.officeState(r.Context()) == stateOK,
+		"content": contentOn && s.contentState(r.Context()) != stateMissing,
 		"webdav":  s.webdavOn(r.Context()),
 		"draw":    s.drawOn(r.Context()),
 		"meaning": s.meaningOn(r.Context()) && s.reachable(s.aiConfig(r.Context()).URL+"/models"),

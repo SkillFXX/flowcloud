@@ -81,7 +81,7 @@ func (s *Server) makeThumb(wait context.Context, l location, info os.FileInfo) (
 	slots := thumbSlots
 	if document {
 		// Sans OnlyOffice, l'icône suffit ; aucun marqueur, il peut revenir.
-		if on, _, err := s.choices(wait); err != nil || !on || s.officeState() != stateOK {
+		if on, _, err := s.choices(wait); err != nil || !on || s.officeState(wait) != stateOK {
 			return "", storage.ErrNotFound
 		}
 		slots = officeSlots
@@ -151,7 +151,7 @@ func (s *Server) ThumbLoop(ctx context.Context) {
 // prepareThumbs fait les vignettes manquantes, les documents récents d'abord. Une erreur vient d'une panne
 // (trois échecs de suite), pas d'un document.
 func (s *Server) prepareThumbs(ctx context.Context, failed map[string]time.Time) error {
-	if on, _, err := s.choices(ctx); err != nil || !on || s.officeState() != stateOK {
+	if on, _, err := s.choices(ctx); err != nil || !on || s.officeState(ctx) != stateOK {
 		return err
 	}
 	var exts []string
@@ -206,7 +206,7 @@ func (s *Server) prepareThumbs(ctx context.Context, failed map[string]time.Time)
 			continue
 		}
 		if errors.Is(err, storage.ErrNotFound) {
-			if s.officeState() != stateOK {
+			if s.officeState(ctx) != stateOK {
 				return nil // OnlyOffice vient de s'arrêter
 			}
 			continue // trop gros
@@ -222,6 +222,7 @@ func (s *Server) prepareThumbs(ctx context.Context, failed map[string]time.Time)
 
 // officeImage demande à OnlyOffice l'image de la première page, dans un fichier temporaire à supprimer.
 func (s *Server) officeImage(ctx context.Context, l location, info os.FileInfo, ext string) (string, error) {
+	conf := s.officeConfig(ctx)
 	token, err := office.Sign(s.fileSecret(), map[string]any{"space": l.Space, "path": l.Path, "inode": storage.Inode(info),
 		"exp": time.Now().Add(5 * time.Minute).Unix()})
 	if err != nil {
@@ -232,9 +233,9 @@ func (s *Server) officeImage(ctx context.Context, l location, info os.FileInfo, 
 		return "", err
 	}
 	defer tmp.Close()
-	source := strings.TrimRight(s.Office.PublicURL, "/") + "/api/onlyoffice/file?t=" + url.QueryEscape(token)
+	source := strings.TrimRight(conf.PublicURL, "/") + "/api/onlyoffice/file?t=" + url.QueryEscape(token)
 	key := fmt.Sprintf("v%d-%d-%d-%d", l.Space, storage.Inode(info), info.Size(), info.ModTime().UnixNano())
-	if err := s.Office.FirstPage(ctx, source, ext, key, tmp); err != nil {
+	if err := conf.FirstPage(ctx, source, ext, key, tmp); err != nil {
 		os.Remove(tmp.Name())
 		return "", err
 	}

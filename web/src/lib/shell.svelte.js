@@ -15,5 +15,9 @@ export async function togglePin(space, path) {
 	await loadPins();
 }
 
+// Liste ou grille : le même choix dans toutes les vues.
+export const listing = $state({ view: localStorage.getItem('view') === 'list' ? 'list' : 'grid' });
+export const toggleView = () => localStorage.setItem('view', (listing.view = listing.view === 'grid' ? 'list' : 'grid'));
+
 // Presse-papiers des fichiers : copier ou couper ici, coller dans n'importe quel dossier.
 export const clipboard = $state({ space: '', dir: '', names: [], cut: false });

@@ -20,20 +20,14 @@ import (
 )
 
 type result struct {
-	Space string `json:"space"` // "12" ou "p7" (partage reçu)
-	Where string `json:"where"` // nom de l'espace ou du partage
-	Path  string `json:"path"`  // relatif à Space
-	Name  string `json:"name"`
-	Dir   bool   `json:"dir"`
+	fileItem
 	// Snippet entoure les mots trouvés par les caractères U+0001 et U+0002.
 	Snippet string `json:"snippet"`
 	Page    int    `json:"page,omitempty"` // PDF : page du passage (recherche par le sens)
 	// Near : le nom ressemble seulement à ce qui est cherché.
-	Near     bool      `json:"near,omitempty"`
-	Size     int64     `json:"size"`
-	Modified time.Time `json:"modified"`
-	score    float64
-	full     string
+	Near  bool `json:"near,omitempty"`
+	score float64
+	full  string
 }
 
 // scope : une portion d'espace que l'utilisateur a le droit de voir.
@@ -228,6 +222,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 		if err != nil {
 			return err
 		}
+		if err := s.starResults(r.Context(), u, found); err != nil {
+			return err
+		}
 		return writeJSON(w, http.StatusOK, found)
 	}
 	for _, sc := range kept {
@@ -259,7 +256,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u user) error {
 		seen[r.full] = true
 		return known
 	})
-	return writeJSON(w, http.StatusOK, out[:min(len(out), maxResults)])
+	out = out[:min(len(out), maxResults)]
+	if err := s.starResults(r.Context(), u, out); err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, out)
 }
 
 // collect exécute une recherche dans une portion d'espace et revérifie chaque résultat sur le disque.
@@ -301,8 +302,8 @@ func (sc scope) result(p string, inode int64) (result, bool) {
 		return result{}, false
 	}
 	rel, _ := sc.within(sc.space, p)
-	return result{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(p), Dir: info.IsDir(),
-		Size: info.Size(), Modified: info.ModTime(), full: full}, true
+	return result{fileItem: fileItem{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(p), Dir: info.IsDir(),
+		Size: info.Size(), Modified: info.ModTime(), CanWrite: sc.write, at: place{sc.space, p}}, full: full}, true
 }
 
 // searchPage donne la page d'un PDF qui répond le mieux à une recherche (0 : inconnue).

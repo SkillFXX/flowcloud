@@ -3,7 +3,7 @@
 	import { api, formatDate } from './api.js';
 	import { display } from './people.svelte.js';
 	// share : partage renvoyé par l'API ; onchange recharge la liste.
-	let { share, manage = true, onchange, label = '' } = $props();
+	let { share, manage = true, onchange } = $props();
 	let editing = $state(false);
 	let form = $state({});
 	let error = $state('');
@@ -67,7 +67,6 @@
 <div class="share">
 	<div class="head">
 		<div>
-			{#if label}<div class="label">{label}</div>{/if}
 			<strong>{share.target ? (share.group ? t('details.group', { name: share.target }) : display(share.target)) : t('share.public_link')}</strong>
 			<div class="muted small">
 				{share.canWrite ? t('share.can_edit') : t('share.can_read')} · {t('share.by', { name: display(share.createdBy) })}
@@ -118,10 +117,6 @@
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 0.6rem;
-	}
-	.label {
-		overflow-wrap: anywhere;
-		margin-bottom: 0.2rem;
 	}
 	.small {
 		font-size: 0.85rem;

@@ -98,6 +98,9 @@ func (s *Server) storageDetails(w http.ResponseWriter, r *http.Request, u user) 
 	}); err != nil {
 		return err
 	}
+	if err := s.starItems(ctx, u, pointers(out.Biggest)); err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, out)
 }
 
@@ -177,6 +180,9 @@ func (s *Server) getDuplicates(w http.ResponseWriter, r *http.Request, u user) e
 			if it, ok := item(scopes, f.Space, f.Path); ok && it.Size == f.Size {
 				items = append(items, it)
 			}
+		}
+		if err := s.starItems(r.Context(), u, pointers(items)); err != nil {
+			return err
 		}
 		if len(items) > 1 {
 			out.Groups = append(out.Groups, items)

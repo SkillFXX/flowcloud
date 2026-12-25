@@ -39,6 +39,10 @@ identifiants de code en anglais.
 - Inspirée de Cloudreve : barre latérale, bouton « Nouveau », cartes avec aperçu, thèmes sombre et clair.
 - Roboto (interface), Outfit (marque et titres), icônes Lucide, couleurs dans `web/src/app.css`.
   Logo : `web/static/favicon.svg`. Pas d'émojis comme icônes.
+- Toute liste de fichiers passe par `FileList.svelte` (liste ou grille, miniatures, menu, sélection facultative) sous un `PageHead.svelte` :
+  explorateur, recherche, récents, favoris, stockage, partages, corbeille, lien public. Une page ne donne que ses éléments et ses `actions`
+  (`items.js` pour les éléments hors de leur dossier). Ne pas créer d'autre présentation. Le choix liste/grille est commun (`listing`).
+- Les filtres de recherche s'ouvrent dans une fenêtre ; ceux en cours s'affichent en étiquettes à retirer.
 - Barre latérale : « Mes fichiers », « Récents », « Favoris » (`marks`) et les dossiers épinglés, puis les partages et la corbeille.
 - La roue dentée ouvre « Paramètres » (mon compte). L'administration est une page à part (`view=admin`, barre latérale) :
   vue d'ensemble, puis des rubriques groupées (Personnes, Fonctions, Système). `Admin.svelte` tient tous les réglages et la barre

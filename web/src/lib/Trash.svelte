@@ -1,22 +1,41 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import { RotateCcw, Trash2 } from '@lucide/svelte';
-	import FileIcon from './FileIcon.svelte';
-	import { api, formatSize, formatDate } from './api.js';
+	import { api, formatDate } from './api.js';
+	import FileList from './FileList.svelte';
+	import PageHead from './PageHead.svelte';
+
 	let { space } = $props();
-	let items = $state([]);
+	let trash = $state(null);
 	let error = $state('');
+
+	const items = $derived(
+		(trash ?? []).map((it) => {
+			const parts = it.path.split('/');
+			const name = parts.pop();
+			return {
+				key: it.id,
+				id: it.id,
+				path: it.path,
+				name,
+				dir: it.dir,
+				size: it.size,
+				modified: it.deleted,
+				sub: [spaceName(space.name), ...parts].join(' / ') + (it.expires ? ` · ${t('trash.expires', { date: formatDate(it.expires) })}` : '')
+			};
+		})
+	);
 
 	async function refresh() {
 		try {
-			items = await api('GET', `/spaces/${space.id}/trash`);
+			trash = await api('GET', `/spaces/${space.id}/trash`);
 		} catch (e) {
 			error = e.message;
 		}
 	}
 	$effect(() => {
 		space.id;
-		items = [];
+		trash = null;
 		error = '';
 		refresh();
 	});
@@ -30,48 +49,19 @@
 		}
 		await refresh();
 	}
-
-	function empty() {
-		if (confirm(t('trash.confirm_empty', { count: items.length })))
-			act('DELETE', '');
-	}
-
-	function purge(item) {
-		if (confirm(t('trash.confirm_purge', { name: item.path })))
-			act('DELETE', item.id);
-	}
+	const empty = () => confirm(t('trash.confirm_empty', { count: items.length })) && act('DELETE', '');
+	const actions = (it) => [
+		{ label: t('trash.restore'), icon: RotateCcw, quick: true, run: () => act('POST', `${it.id}/restore`) },
+		{ label: t('trash.delete'), icon: Trash2, danger: true, quick: true, run: () => confirm(t('trash.confirm_purge', { name: it.path })) && act('DELETE', it.id) }
+	];
 </script>
 
-<header>
-	<h2>{t('trash.title', { name: spaceName(space.name) })}</h2>
+<PageHead title={t('common.trash')}>
 	{#if items.length}<button class="danger" onclick={empty}><Trash2 size={17} />{t('trash.empty_action')}</button>{/if}
-</header>
+</PageHead>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-<ul class="rows">
-	{#each items as item (item.id)}
-		<li>
-			<FileIcon name={item.path} dir={item.dir} />
-			<span class="path">{item.path}</span>
-			<span class="muted">{formatSize(item.size)} · {item.expires ? t('trash.expires', { date: formatDate(item.expires) }) : formatDate(item.deleted)}</span>
-			<button onclick={() => act('POST', `${item.id}/restore`)}><RotateCcw size={17} />{t('trash.restore')}</button>
-			<button class="danger" onclick={() => purge(item)}><Trash2 size={17} />{t('common.delete')}</button>
-		</li>
-	{:else}
-		<li class="muted">{t('trash.is_empty')}</li>
-	{/each}
-</ul>
-
-<style>
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.6rem;
-	}
-	.path {
-		flex: 1;
-		min-width: 8rem;
-		overflow-wrap: anywhere;
-	}
-</style>
+{#if items.length}
+	<FileList {items} {actions} />
+{:else if trash}
+	<p class="muted">{t('trash.is_empty')}</p>
+{/if}

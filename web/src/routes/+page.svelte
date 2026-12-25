@@ -243,7 +243,7 @@
 				{:else if view === 'settings'}
 					<div class="panel"><Settings user={status.user} tab={params.get('tab')} {navigate} onchange={load} /></div>
 				{:else if view === 'shares'}
-					<div class="panel"><MyShares /></div>
+					<div class="panel"><MyShares {navigate} /></div>
 				{:else if view === 'shared' && incoming?.dir}
 					{#key incoming.id}
 						<Explorer

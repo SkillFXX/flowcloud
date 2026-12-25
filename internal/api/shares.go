@@ -35,7 +35,9 @@ type share struct {
 	CanWrite    bool       `json:"canWrite"`
 	// État : "active", "expired", "trashed", "broken" (élément remplacé ou disparu)
 	// ou "suspended" (son auteur n'a plus le droit de partager).
-	State string `json:"state"`
+	State    string     `json:"state"`
+	Size     int64      `json:"size"`
+	Modified *time.Time `json:"modified"` // absent si l'élément n'est pas accessible
 
 	inode        int64
 	passwordHash string
@@ -105,7 +107,8 @@ func (s *Server) computeState(sh *share, root string) {
 	if err != nil || info.IsDir() != sh.Dir || storage.Inode(info) != sh.inode {
 		return
 	}
-	sh.State, sh.full = "active", full
+	modified := info.ModTime()
+	sh.State, sh.full, sh.Size, sh.Modified = "active", full, info.Size(), &modified
 }
 
 func (s *Server) resolveShare(r *http.Request, u user, id, p string, write bool) (location, error) {
@@ -349,16 +352,18 @@ func (s *Server) sharedWithMe(w http.ResponseWriter, r *http.Request, u user) er
 	}
 	// Le destinataire ne voit que le nom de l'élément, pas son emplacement chez l'auteur.
 	type received struct {
-		ID       int64  `json:"id"`
-		Name     string `json:"name"`
-		Dir      bool   `json:"dir"`
-		From     string `json:"from"`
-		CanWrite bool   `json:"canWrite"`
+		ID       int64      `json:"id"`
+		Name     string     `json:"name"`
+		Dir      bool       `json:"dir"`
+		From     string     `json:"from"`
+		CanWrite bool       `json:"canWrite"`
+		Size     int64      `json:"size"`
+		Modified *time.Time `json:"modified"`
 	}
 	out := []received{}
 	for _, sh := range list {
 		if sh.State == "active" {
-			out = append(out, received{sh.ID, path.Base(sh.Path), sh.Dir, sh.CreatedBy, sh.CanWrite})
+			out = append(out, received{sh.ID, path.Base(sh.Path), sh.Dir, sh.CreatedBy, sh.CanWrite, sh.Size, sh.Modified})
 		}
 	}
 	return writeJSON(w, http.StatusOK, out)

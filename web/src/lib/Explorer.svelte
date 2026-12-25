@@ -1,16 +1,17 @@
 <script>
 	import { t, spaceName } from './i18n.svelte.js';
 	import { PackageOpen, Copy, Scissors, ClipboardPaste,
-		ChevronRight, Download, EllipsisVertical, FilePlus2, Sparkles, PenTool, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
+		ChevronRight, Download, FilePlus2, Sparkles, PenTool, FileSpreadsheet, FileText, FolderInput, FolderPlus, FolderUp,
 		House, LayoutGrid, List, Pencil, Presentation, RefreshCw, Share2, Trash2, Upload, ArrowDownUp, ExternalLink, Check, X, Info, Pin, PinOff, Star, StarOff
 	} from '@lucide/svelte';
-	import { api, features, join, contentUrl, thumbUrl, openFile, setStar, formatSize, formatDate } from './api.js';
+	import { api, features, join, contentUrl, thumbOf, openFile, setStar } from './api.js';
 	import { sendFiles, runTask } from './transfers.svelte.js';
 	import { busy, primary } from './keys.js';
-	import { shell, clipboard, findPin, loadPins, togglePin } from './shell.svelte.js';
+	import { shell, clipboard, findPin, listing, loadPins, togglePin, toggleView } from './shell.svelte.js';
 	import Modal from './Modal.svelte';
 	import Menu from './Menu.svelte';
 	import FileIcon from './FileIcon.svelte';
+	import FileList from './FileList.svelte';
 	import SharePanel from './SharePanel.svelte';
 	import Details from './Details.svelte';
 
@@ -24,7 +25,6 @@
 	let dragging = $state(false); // fichiers venus de l'ordinateur
 	let moving = $state([]); // noms déplacés à la souris
 	let over = $state(null); // dossier survolé
-	let view = $state(localStorage.getItem('view') || 'grid');
 	let sort = $state(localStorage.getItem('sort') || 'name');
 	let filePicker, dirPicker;
 	let details = $state(null); // nom de l'élément dont le panneau est ouvert
@@ -34,9 +34,6 @@
 	// Un élément reçu en partage ne peut pas être repartagé.
 	const canShare = $derived(canWrite && !space.shared);
 	const crumbs = $derived(path ? path.split('/') : []);
-	const previewable = /\.(jpe?g|png|gif|webp|avif|heic|heif|tiff?|pdf|mp4|mov|m4v|webm|avi|mkv)$/i;
-	const officeFile = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i; // vignette faite par OnlyOffice
-
 	const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true });
 	const sorts = {
 		name: [t('common.name'), byName],
@@ -44,8 +41,27 @@
 		size: [t('files.sort_size'), (a, b) => b.size - a.size || byName(a, b)]
 	};
 	const sorted = $derived([...entries].sort(sorts[sort]?.[1] ?? byName));
-	const folders = $derived(sorted.filter((e) => e.dir));
-	const files = $derived(sorted.filter((e) => !e.dir));
+	const items = $derived(
+		sorted.map((e) => ({
+			...e,
+			key: e.name,
+			thumb: thumbOf(space.id, join(path, e.name), e),
+			onshared: e.shared ? () => (dialog = { type: 'share', entry: e }) : null
+		}))
+	);
+	// Glisser-déposer : on déplace les éléments, et on peut déposer dans un dossier.
+	function row(entry) {
+		const target = join(path, entry.name);
+		return {
+			class: { over: entry.dir && over === target, moving: moving.includes(entry.name) || cutHere.includes(entry.name) },
+			draggable: canWrite,
+			ondragstart: (e) => dragStart(e, entry),
+			ondragend: dragEnd,
+			ondragover: (e) => entry.dir && dragOver(e, target),
+			ondragleave: (e) => !e.currentTarget.contains(e.relatedTarget) && (over = null),
+			ondrop: (e) => entry.dir && dropOn(e, target)
+		};
+	}
 
 	async function refresh() {
 		const [s, p] = [space.id, path];
@@ -273,7 +289,7 @@
 		const base = event.ctrlKey || event.metaKey || event.shiftKey ? [...selected] : [];
 		const boxes = [...content.querySelectorAll('li.item')].map((li) => {
 			const r = li.getBoundingClientRect();
-			return { name: li.dataset.name, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+			return { name: li.dataset.key, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
 		});
 		let moved = false;
 		const move = (e) => {
@@ -304,12 +320,6 @@
 		if (details && selected.length === 1) details = selected[0];
 	}
 
-	// Clic simple : ouvrir. Ctrl ou Maj, ou sélection en cours : ajouter à la sélection.
-	function clicked(event, entry) {
-		if (event.ctrlKey || event.metaKey || event.shiftKey || selected.length) toggle(entry.name);
-		else open(entry);
-	}
-
 	function showMenu(event, items) {
 		event.preventDefault();
 		event.stopPropagation();
@@ -318,37 +328,34 @@
 		menu = { x: keyboard ? box.left : event.clientX, y: keyboard ? box.bottom : event.clientY, items };
 	}
 
-	function entryMenu(event, entry) {
+	function entryActions(entry) {
 		const names = selected.includes(entry.name) ? [...selected] : [entry.name];
 		const one = names.length === 1;
-		showMenu(
-			event,
-			sections(
-				[one && { label: t('common.open'), icon: ExternalLink, run: () => open(entry) }, one && canWrite && isZip(entry) && extractItem(entry)],
-				[
-					{
-						label: entry.dir || !one ? t('files.download_zip') : t('common.download'),
-						icon: Download,
-						href: downloadUrl(names)
-					},
-					one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry }) },
-					one && entry.dir && pinItem(join(path, entry.name)),
-					one && starItem(entry),
-					one && !entry.dir && features.ai && summarizable(entry.name) && { label: t('ai.summarize'), icon: Sparkles, run: () => summarize(entry) }
-				],
-				[
-					one && canWrite && { label: t('common.rename'), icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
-					{ label: t('files.copy'), icon: Copy, run: () => copy(names) },
-					canWrite && { label: t('files.cut'), icon: Scissors, run: () => copy(names, true) },
-					one && entry.dir && pasteItem(join(path, entry.name)),
-					canWrite && { label: t('files.move_to'), icon: FolderInput, run: () => startMove(names) }
-				],
-				[
-					{ label: selected.includes(entry.name) ? t('files.deselect') : t('files.select'), icon: Check, run: () => toggle(entry.name) },
-					one && { label: t('files.see_details'), icon: Info, run: () => (details = entry.name) }
-				],
-				[canWrite && { label: t('files.trash'), icon: Trash2, danger: true, run: () => remove(names) }]
-			)
+		return sections(
+			[one && { label: t('common.open'), icon: ExternalLink, run: () => open(entry) }, one && canWrite && isZip(entry) && extractItem(entry)],
+			[
+				{
+					label: entry.dir || !one ? t('files.download_zip') : t('common.download'),
+					icon: Download,
+					href: downloadUrl(names)
+				},
+				one && canShare && { label: t('common.share'), icon: Share2, run: () => (dialog = { type: 'share', entry }) },
+				one && entry.dir && pinItem(join(path, entry.name)),
+				one && starItem(entry),
+				one && !entry.dir && features.ai && summarizable(entry.name) && { label: t('ai.summarize'), icon: Sparkles, run: () => summarize(entry) }
+			],
+			[
+				one && canWrite && { label: t('common.rename'), icon: Pencil, run: () => (dialog = { type: 'rename', from: entry.name, name: entry.name }) },
+				{ label: t('files.copy'), icon: Copy, run: () => copy(names) },
+				canWrite && { label: t('files.cut'), icon: Scissors, run: () => copy(names, true) },
+				one && entry.dir && pasteItem(join(path, entry.name)),
+				canWrite && { label: t('files.move_to'), icon: FolderInput, run: () => startMove(names) }
+			],
+			[
+				{ label: selected.includes(entry.name) ? t('files.deselect') : t('files.select'), icon: Check, run: () => toggle(entry.name) },
+				one && { label: t('files.see_details'), icon: Info, run: () => (details = entry.name) }
+			],
+			[canWrite && { label: t('files.trash'), icon: Trash2, danger: true, run: () => remove(names) }]
 		);
 	}
 
@@ -538,49 +545,6 @@
 <input bind:this={filePicker} type="file" multiple hidden onchange={picked} />
 <input bind:this={dirPicker} type="file" webkitdirectory hidden onchange={picked} />
 
-{#snippet card(entry)}
-	{const target = $derived(join(path, entry.name))}
-	<li
-		data-name={entry.name}
-		class={{ item: true, dir: entry.dir, selected: selected.includes(entry.name), over: entry.dir && over === target, moving: moving.includes(entry.name) || cutHere.includes(entry.name) }}
-		draggable={canWrite}
-		ondragstart={(e) => dragStart(e, entry)}
-		ondragend={dragEnd}
-		ondragover={(e) => entry.dir && dragOver(e, target)}
-		ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget) && (over = null)}
-		ondrop={(e) => entry.dir && dropOn(e, target)}
-		oncontextmenu={(e) => entryMenu(e, entry)}
-	>
-		<div class="head">
-			<button
-				class={{ tick: true, on: selected.includes(entry.name) }}
-				role="checkbox"
-				aria-checked={selected.includes(entry.name)}
-				aria-label={t('files.select_name', { name: entry.name })}
-				onclick={() => toggle(entry.name)}
-			>
-				{#if selected.includes(entry.name)}<Check size={16} />{:else}<FileIcon name={entry.name} dir={entry.dir} />{/if}
-			</button>
-			<button class="name" title={entry.name} onclick={(e) => clicked(e, entry)}>{entry.name}</button>
-			{#if entry.starred}<span class="star" title={t('nav.favorites')}><Star size={15} fill="currentColor" /></span>{/if}
-			{#if entry.shared}
-				<button class="icon small" title={t('files.see_shares')} aria-label={t('files.shares_of', { name: entry.name })} onclick={() => (dialog = { type: 'share', entry })}><Share2 size={16} /></button>
-			{/if}
-			<span class="meta size">{entry.dir ? '' : formatSize(entry.size)}</span>
-			<span class="meta date">{formatDate(entry.modified)}</span>
-			<button class="icon small" aria-label={t('files.actions_on', { name: entry.name })} onclick={(e) => entryMenu(e, entry)}><EllipsisVertical size={18} /></button>
-		</div>
-		{#if view === 'grid' && !entry.dir}
-			<button class="preview" tabindex="-1" aria-hidden="true" onclick={(e) => clicked(e, entry)}>
-				<FileIcon name={entry.name} size={52} />
-				{#if previewable.test(entry.name) || (features.office && officeFile.test(entry.name))}
-					<img src={thumbUrl(space.id, target, entry.modified)} alt="" loading="lazy" draggable="false" onload={(e) => e.currentTarget.parentElement.classList.add('ready')} onerror={(e) => e.currentTarget.remove()} />
-				{/if}
-			</button>
-		{/if}
-	</li>
-{/snippet}
-
 <svelte:window onkeydown={keydown} />
 
 <div class="explorer">
@@ -611,9 +575,9 @@
 		<div class="card tools">
 			<button
 				class="link"
-				onclick={() => localStorage.setItem('view', (view = view === 'grid' ? 'list' : 'grid'))}
+				onclick={toggleView}
 			>
-				{#if view === 'grid'}<List size={18} />{t('files.view_list')}{:else}<LayoutGrid size={18} />{t('files.view_grid')}{/if}
+				{#if listing.view === 'grid'}<List size={18} />{t('files.view_list')}{:else}<LayoutGrid size={18} />{t('files.view_grid')}{/if}
 			</button>
 			<button
 				class="link"
@@ -635,7 +599,7 @@
 
 	<div class="main">
 	<section
-		class={{ content: true, dragging, list: view === 'list' }}
+		class={{ content: true, dragging }}
 		aria-label={t('files.content')}
 		bind:this={content}
 		onpointerdown={zoneStart}
@@ -644,18 +608,7 @@
 		ondrop={dropHere}
 		oncontextmenu={(e) => canWrite && showMenu(e, sections(newItems(), [pasteItem(path)]))}
 	>
-		{#if folders.length}
-			<h3>{t('files.folders')}</h3>
-			<ul>
-				{#each folders as entry (entry.name)}{@render card(entry)}{/each}
-			</ul>
-		{/if}
-		{#if files.length}
-			<h3>{t('files.files')}</h3>
-			<ul>
-				{#each files as entry (entry.name)}{@render card(entry)}{/each}
-			</ul>
-		{/if}
+		<FileList {items} {selected} onopen={open} ontoggle={(it) => toggle(it.name)} actions={entryActions} {row} />
 		{#if !entries.length && !loading && !error}
 			<div class="empty muted">
 				<FolderPlus size={44} />
@@ -756,11 +709,6 @@
 {/if}
 
 <style>
-	.star {
-		display: inline-flex;
-		flex: none;
-		color: var(--accent);
-	}
 	.summary {
 		white-space: pre-wrap;
 	}
@@ -819,7 +767,7 @@
 		background: var(--panel);
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		padding: 0.4rem 1.1rem 1.1rem;
+		padding: 0.8rem 1.1rem 1.1rem;
 	}
 	.zone {
 		position: fixed;
@@ -830,124 +778,6 @@
 	}
 	.content.dragging {
 		border: 2px dashed var(--accent);
-	}
-	h3 {
-		font-size: 0.95rem;
-		margin: 0.9rem 0 0.7rem;
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-		gap: 0.8rem;
-	}
-	.item {
-		min-width: 0;
-		background: var(--card);
-		border: 1px solid transparent;
-		border-radius: var(--radius);
-		user-select: none;
-	}
-	.item:hover {
-		background: var(--hover);
-	}
-	.item.selected {
-		background: var(--accent-soft);
-		border-color: var(--accent);
-	}
-	.item.moving {
-		opacity: 0.45;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		gap: 0.2rem;
-		padding: 0.3rem 0.35rem;
-	}
-	.head button {
-		border: 0;
-		background: none;
-	}
-	.tick {
-		width: 2.4rem;
-		padding: 0;
-		flex: none;
-		border-radius: 999px;
-	}
-	.tick.on {
-		color: var(--accent);
-	}
-	.name {
-		display: block;
-		flex: 1;
-		min-width: 0;
-		padding: 0 0.2rem;
-		text-align: left;
-		font-weight: 400;
-		line-height: 2.4rem;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.icon.small {
-		width: 2rem;
-		color: var(--muted);
-	}
-	.meta {
-		display: none;
-		color: var(--muted);
-		font-size: 0.85rem;
-		white-space: nowrap;
-		text-align: right;
-	}
-	.preview {
-		position: relative;
-		display: flex;
-		width: calc(100% - 0.7rem);
-		aspect-ratio: 4 / 3;
-		margin: 0 0.35rem 0.35rem;
-		padding: 0;
-		border: 0;
-		border-radius: 9px;
-		overflow: hidden;
-		background: var(--panel);
-	}
-	/* L'icône ne sert que tant que l'aperçu manque : derrière une image transparente, elle resterait visible. */
-	.preview.ready :global(svg) {
-		display: none;
-	}
-	.preview img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-	.list ul {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-	}
-	.list .item {
-		background: transparent;
-		border-radius: 8px;
-	}
-	.list .item:hover {
-		background: var(--hover);
-	}
-	.list .item.selected {
-		background: var(--accent-soft);
-	}
-	.list .meta {
-		display: block;
-	}
-	.list .size {
-		width: 6rem;
-	}
-	.list .date {
-		width: 8rem;
 	}
 	.empty {
 		display: flex;
@@ -976,24 +806,8 @@
 		min-width: 0;
 	}
 	@media (max-width: 40rem) {
-		ul {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 0.5rem;
-		}
 		.content {
-			padding: 0.3rem 0.6rem 0.6rem;
-		}
-		.tick {
-			width: 2rem;
-		}
-		.list ul {
-			display: flex;
-		}
-		.list .date {
-			display: none;
-		}
-		.list .size {
-			width: auto;
+			padding: 0.6rem;
 		}
 	}
 </style>

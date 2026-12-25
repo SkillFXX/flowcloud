@@ -3,8 +3,8 @@
 	import { page } from '$app/state';
 	import { Download, ExternalLink, CornerLeftUp } from '@lucide/svelte';
 	import Logo from '#lib/Logo.svelte';
-	import FileIcon from '#lib/FileIcon.svelte';
-	import { api, join, formatSize } from '#lib/api.js';
+	import FileList from '#lib/FileList.svelte';
+	import { api, join } from '#lib/api.js';
 
 	const base = $derived(`/public/${encodeURIComponent(page.params.token)}`);
 	const path = $derived(page.url.searchParams.get('path') || '');
@@ -14,6 +14,14 @@
 	let error = $state('');
 
 	const content = (p, download) => `/api${base}/content?path=${encodeURIComponent(p)}${download ? '&download=1' : ''}`;
+
+	const items = $derived(
+		entries.map((e) => {
+			const target = join(path, e.name);
+			return { ...e, key: e.name, target, href: e.dir ? `?path=${encodeURIComponent(target)}` : content(target, false) };
+		})
+	);
+	const actions = (it) => [{ label: it.dir ? t('files.download_zip') : t('common.download'), icon: Download, href: content(it.target, true), quick: true }];
 
 	async function load() {
 		try {
@@ -61,21 +69,7 @@
 		{:else}
 			{#if path}<p><a href="?path={encodeURIComponent(path.split('/').slice(0, -1).join('/'))}"><CornerLeftUp size={16} /> {t('public.parent')}</a></p>{/if}
 			{#if entries.length}<p><a class="button primary" href={content(path, true)}><Download size={17} />{t('public.download_all')}</a></p>{/if}
-			<ul class="rows">
-				{#each entries as entry (entry.name)}
-					<li>
-						{#if entry.dir}
-							<a class="name" href="?path={encodeURIComponent(join(path, entry.name))}"><FileIcon name={entry.name} dir />{entry.name}</a>
-						{:else}
-							<a class="name" href={content(join(path, entry.name), false)} target="_blank"><FileIcon name={entry.name} />{entry.name}</a>
-							<span class="muted">{formatSize(entry.size)}</span>
-							<a class="button" href={content(join(path, entry.name), true)}>{t('common.download')}</a>
-						{/if}
-					</li>
-				{:else}
-					<li class="muted">{t('files.empty')}</li>
-				{/each}
-			</ul>
+			{#if items.length}<FileList {items} {actions} />{:else}<p class="muted">{t('files.empty')}</p>{/if}
 		{/if}
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -96,15 +90,5 @@
 		flex-direction: column;
 		gap: 0.7rem;
 		max-width: 22rem;
-	}
-	.name {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		overflow-wrap: anywhere;
-		color: inherit;
-		text-decoration: none;
 	}
 </style>

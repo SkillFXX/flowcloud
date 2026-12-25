@@ -1,14 +1,21 @@
 <script>
-	import { t, spaceName } from './i18n.svelte.js';
-	import FileIcon from './FileIcon.svelte';
-	import { FolderOpen, LayoutGrid, List, SearchX, Sparkles, X } from '@lucide/svelte';
-	import { api, features, formatDate, formatSize, openFile, thumbUrl } from './api.js';
+	import { t } from './i18n.svelte.js';
+	import { SearchX, SlidersHorizontal, X } from '@lucide/svelte';
+	import { api, features, formatDate, openFile } from './api.js';
+	import { itemActions, openItem, toItem } from './items.js';
+	import FileList from './FileList.svelte';
+	import Modal from './Modal.svelte';
+	import PageHead from './PageHead.svelte';
+
 	let { q, navigate, scope = null } = $props();
 	let results = $state(null);
 	let status = $state({ pending: 0, failed: 0 });
 	let error = $state('');
-	let filters = $state({ fields: '', type: '', period: '', after: '', before: '' });
-	let meaning = $state(false); // chercher par le sens plutôt que par les mots
+	// Les filtres se choisissent dans une fenêtre (draft) et ne s'appliquent qu'à la validation.
+	const none = { type: '', fields: '', period: '', after: '', before: '', meaning: false };
+	let filters = $state({ ...none });
+	let draft = $state(null);
+	const meaning = $derived(filters.meaning); // chercher par le sens plutôt que par les mots
 	const types = [
 		['', t('search.all_types')],
 		['folder', t('search.type_folder')],
@@ -20,14 +27,31 @@
 		['audio', t('search.type_audio')],
 		['archive', t('search.type_archive')]
 	];
-	const filtered = $derived(!!(filters.type || filters.fields || filters.period));
-	const clear = () => (filters = { fields: '', type: '', period: '', after: '', before: '' });
-	// Dossiers puis fichiers, comme dans l'explorateur ; chaque groupe garde l'ordre de pertinence.
-	const groups = $derived([
-		[t('files.folders'), (results ?? []).filter((r) => r.dir)],
-		[t('files.files'), (results ?? []).filter((r) => !r.dir)]
+	const fields = $derived([
+		['', t(features.content ? 'search.in_all' : 'search.in_name')],
+		...(features.content ? [['name', t('search.in_name')], ['content', t('search.in_content')]] : []),
+		['folder', t('search.in_folder')]
 	]);
-	let view = $state(localStorage.getItem('searchView') === 'grid' ? 'grid' : 'list');
+	const periods = [['', t('search.any_date')], ...[7, 30, 365].map((n) => [String(n), t('search.last_days', { count: n })]), ['custom', t('search.custom_dates')]];
+	const label = (list, value) => list.find(([v]) => v === value)[1];
+	// Les filtres en cours, chacun avec de quoi le retirer.
+	const active = $derived(
+		[
+			filters.meaning && [t('search.by_meaning'), { meaning: false }],
+			filters.type && [label(types, filters.type), { type: '' }],
+			filters.fields && !filters.meaning && [`${t('search.in')} : ${label(fields, filters.fields)}`, { fields: '' }],
+			filters.period && filters.period !== 'custom' && [label(periods, filters.period), { period: '' }],
+			filters.period === 'custom' && filters.after && [`${t('search.after')} ${day(filters.after)}`, { after: '' }],
+			filters.period === 'custom' && filters.before && [`${t('search.before')} ${day(filters.before)}`, { before: '' }]
+		].filter(Boolean)
+	);
+	const day = (value) => formatDate(`${value}T00:00`);
+	function apply(event) {
+		event.preventDefault();
+		filters = draft;
+		draft = null;
+	}
+
 	const near = $derived(!!results?.[0]?.near);
 
 	// Une période est un nombre de jours, ou « custom » pour choisir les dates.
@@ -112,55 +136,33 @@
 		return out;
 	}
 
-	const parent = (p) => p.split('/').slice(0, -1).join('/');
-	const goTo = (r, path) => navigate({ view: r.space.startsWith('p') ? 'shared' : 'files', space: r.space, path });
-	const place = (r) => [spaceName(r.where), ...parent(r.path).split('/').filter(Boolean)].join(' / ');
-
-	function open(r) {
-		if (r.dir) goTo(r, r.path);
-		else openFile(r.space, r.path, r.name, !meaning && r.snippet && q, r.page);
+	const items = $derived(
+		(results ?? []).map((r) => ({ ...toItem(r), title: marked(r.name), snippet: r.snippet ? parts(r.snippet) : null }))
+	);
+	const open = (it) => (it.dir ? openItem(it, navigate) : openFile(it.space, it.path, it.name, !meaning && it.snippet && q, it.page));
+	async function run(action) {
+		try {
+			await action();
+			await load();
+		} catch (e) {
+			error = e.message;
+		}
 	}
 </script>
 
-{#snippet text(list)}{#each list as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
-
-<header>
-	<h2>{scope ? (scope.path ? t('search.results_in', { q, name: scope.path.split('/').pop() }) : t('search.results_in_here', { q })) : t('search.results', { q })}</h2>
-	<span class="muted" role="status">{results?.length && !near ? t('search.count', { count: results.length }) : ''}</span>
-	<button class="icon" title={view === 'grid' ? t('files.view_list') : t('files.view_grid')} aria-label={view === 'grid' ? t('files.view_list') : t('files.view_grid')} onclick={() => localStorage.setItem('searchView', (view = view === 'grid' ? 'list' : 'grid'))}>
-		{#if view === 'grid'}<List size={19} />{:else}<LayoutGrid size={19} />{/if}
-	</button>
-</header>
-<div class="bar">
-	<select class={{ on: filters.type }} aria-label={t('common.type')} bind:value={filters.type}>
-		{#each types as [value, label] (value)}<option {value}>{label}</option>{/each}
-	</select>
-	{#if !meaning}
-		<select class={{ on: filters.fields }} aria-label={t('search.in')} bind:value={filters.fields}>
-			<option value="">{t(features.content ? 'search.in_all' : 'search.in_name')}</option>
-			{#if features.content}
-				<option value="name">{t('search.in_name')}</option>
-				<option value="content">{t('search.in_content')}</option>
-			{/if}
-			<option value="folder">{t('search.in_folder')}</option>
-		</select>
-	{/if}
-	<select class={{ on: filters.period }} aria-label={t('search.date')} bind:value={filters.period}>
-		<option value="">{t('search.any_date')}</option>
-		<option value="7">{t('search.last_days', { count: 7 })}</option>
-		<option value="30">{t('search.last_days', { count: 30 })}</option>
-		<option value="365">{t('search.last_days', { count: 365 })}</option>
-		<option value="custom">{t('search.custom_dates')}</option>
-	</select>
-	{#if filters.period === 'custom'}
-		<label>{t('search.after')} <input type="date" bind:value={filters.after} /></label>
-		<label>{t('search.before')} <input type="date" bind:value={filters.before} /></label>
-	{/if}
-	{#if features.meaning}
-		<button class={{ on: meaning }} aria-pressed={meaning} onclick={() => (meaning = !meaning)}><Sparkles size={16} />{t('search.by_meaning')}</button>
-	{/if}
-	{#if filtered}<button class="link" onclick={clear}><X size={16} />{t('search.clear')}</button>{/if}
-</div>
+<PageHead
+	title={scope ? (scope.path ? t('search.results_folder', { name: scope.path.split('/').pop() }) : t('search.results_here')) : t('search.results_all')}
+	note={results?.length && !near ? String(results.length) : ''}
+>
+	<button onclick={() => (draft = { ...filters })}><SlidersHorizontal size={17} />{t('search.filters')}</button>
+</PageHead>
+{#if active.length}
+	<div class="active">
+		{#each active as [text, off] (text)}
+			<button title={t('search.remove_filter')} onclick={() => Object.assign(filters, off)}>{text}<X size={15} /></button>
+		{/each}
+	</div>
+{/if}
 
 {#if features.content && status.down}
 	<p class="muted">{t('search.down')}</p>
@@ -169,32 +171,9 @@
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-{#if results?.length}
+{#if items.length}
 	{#if near}<p class="muted">{t('search.near')}</p>{/if}
-	{#each groups as [title, list] (title)}
-		{#if list.length}
-			<h3>{title}</h3>
-			<ul class={view}>
-				{#each list as r (r.space + '/' + r.path)}
-					<li>
-						<span class="preview">
-							<FileIcon name={r.name} dir={r.dir} size={view === 'grid' && !r.dir ? 52 : 22} />
-							{#if !r.dir}<img src={thumbUrl(r.space, r.path, r.modified)} alt="" loading="lazy" onload={(e) => e.currentTarget.parentElement.classList.add('ready')} onerror={(e) => e.currentTarget.remove()} />{/if}
-						</span>
-						<div class="what">
-							<button class="name" title={r.name} onclick={() => open(r)}>{@render text(marked(r.name))}</button>
-							<span class="place" title={place(r)}>{place(r)}</span>
-							{#if r.snippet && view === 'list'}<span class="snippet">{@render text(parts(r.snippet))}</span>{/if}
-						</div>
-						<span class="fact size">{r.dir ? '' : formatSize(r.size)}</span>
-						<span class="fact date">{formatDate(r.modified)}</span>
-						<!-- Un fichier partagé seul n'a pas de dossier à ouvrir. -->
-						{#if r.path}<button class="icon folder" title={t('search.open_folder')} aria-label={t('search.open_folder')} onclick={() => goTo(r, parent(r.path))}><FolderOpen size={18} /></button>{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	{/each}
+	<FileList {items} onopen={open} actions={(it) => itemActions(it, { navigate, run, open: () => open(it) })} />
 {:else if results}
 	<div class="empty muted">
 		<SearchX size={44} />
@@ -203,205 +182,81 @@
 	</div>
 {/if}
 
+{#if draft}
+	<Modal title={t('search.filters')} onclose={() => (draft = null)}>
+		<form onsubmit={apply}>
+			{#if features.meaning}
+				<label class="line">{t('search.by_meaning')}<input type="checkbox" role="switch" bind:checked={draft.meaning} /></label>
+			{/if}
+			<label>{t('common.type')}
+				<select bind:value={draft.type}>{#each types as [value, text] (value)}<option {value}>{text}</option>{/each}</select>
+			</label>
+			{#if !draft.meaning}
+				<label>{t('search.in')}
+					<select bind:value={draft.fields}>{#each fields as [value, text] (value)}<option {value}>{text}</option>{/each}</select>
+				</label>
+			{/if}
+			<label>{t('search.date')}
+				<select bind:value={draft.period}>{#each periods as [value, text] (value)}<option {value}>{text}</option>{/each}</select>
+			</label>
+			{#if draft.period === 'custom'}
+				<div class="dates">
+					<label>{t('search.after')}<input type="date" bind:value={draft.after} /></label>
+					<label>{t('search.before')}<input type="date" bind:value={draft.before} /></label>
+				</div>
+			{/if}
+			<footer>
+				<button type="button" onclick={() => (draft = { ...none })}>{t('search.clear')}</button>
+				<button class="primary">{t('search.apply')}</button>
+			</footer>
+		</form>
+	</Modal>
+{/if}
+
 <style>
-	header {
-		display: flex;
-		align-items: center;
-		gap: 0.8rem;
-		padding-top: 0.5rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.15rem;
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	header .muted {
-		flex: none;
-		font-size: 0.87rem;
-	}
-	header button {
-		margin-left: auto;
-	}
-	.bar {
+	.active {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0.4rem 0 0.8rem;
-		font-size: 0.9rem;
+		gap: 0.4rem;
+		margin-bottom: 0.8rem;
 	}
-	.bar select,
-	.bar input,
-	.bar button {
-		min-height: 2.1rem;
-		padding-block: 0.2rem;
-	}
-	.bar .on {
-		background: var(--accent-soft);
+	.active button {
+		min-height: 1.9rem;
+		padding: 0.1rem 0.6rem 0.1rem 0.8rem;
 		border-color: var(--accent);
+		border-radius: 999px;
+		background: var(--accent-soft);
 		color: var(--accent);
+		font-size: 0.87rem;
+		font-weight: 400;
 	}
-	.bar option {
-		background: var(--card);
-		color: var(--text);
-	}
-	h3 {
-		font-size: 0.95rem;
-		margin: 0.9rem 0 0.4rem;
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	li {
-		position: relative;
-		min-width: 0;
-		border-radius: 8px;
-	}
-	li:hover {
-		background: var(--hover);
-	}
-	.name {
-		display: block;
-		max-width: 100%;
-		min-height: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		text-align: left;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	/* Toute la ligne ouvre l'élément, sauf le bouton du dossier, placé au-dessus. */
-	.name::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-	}
-	.name:focus-visible {
-		outline: 0;
-	}
-	.name:focus-visible::after {
-		outline: 2px solid var(--accent);
-		border-radius: 8px;
-	}
-	.preview {
-		position: relative;
-		flex: none;
-		display: grid;
-		place-items: center;
-		overflow: hidden;
-		border-radius: 7px;
-	}
-	/* L'icône ne sert que tant que l'aperçu manque. */
-	.preview:global(.ready) :global(svg) {
-		display: none;
-	}
-	.preview img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-	.what {
-		flex: 1;
-		min-width: 0;
+	form,
+	label {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.1rem;
+		gap: 0.35rem;
 	}
-	.place,
-	.fact {
-		max-width: 100%;
-		font-size: 0.85rem;
-		color: var(--muted);
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
+	form {
+		gap: 1rem;
 	}
-	.snippet {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
-		overflow-wrap: anywhere;
-		margin-top: 0.15rem;
-		font-size: 0.87rem;
-		line-height: 1.4;
-		color: var(--muted);
-	}
-	mark {
-		background: none;
-		color: var(--accent);
-		font-weight: 600;
-	}
-	.folder {
-		position: relative;
-		z-index: 1;
-		color: var(--muted);
-	}
-
-	.list li {
-		display: flex;
+	.line {
+		flex-direction: row;
 		align-items: center;
-		gap: 0.8rem;
-		padding: 0.35rem 0.3rem 0.35rem 0.5rem;
+		justify-content: space-between;
 	}
-	.list .preview {
-		width: 2.5rem;
-		height: 2.5rem;
-	}
-	.list .fact {
-		flex: none;
-		text-align: right;
-	}
-	.list .size {
-		min-width: 4.5rem;
-	}
-	.list .date {
-		width: 6.5rem;
-	}
-
-	.grid {
+	.dates {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+		grid-template-columns: 1fr 1fr;
 		gap: 0.8rem;
 	}
-	.grid li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.5rem;
-		background: var(--card);
-		border-radius: var(--radius);
-	}
-	.grid li:hover {
-		background: var(--hover);
-	}
-	.grid .preview {
-		width: 2rem;
-		height: 2rem;
-	}
-	.grid li:has(.size:not(:empty)) .preview {
+	.dates input {
 		width: 100%;
-		height: auto;
-		aspect-ratio: 4 / 3;
-		background: var(--panel);
 	}
-	.grid .fact {
-		display: none;
+	footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.6rem;
 	}
-
 	p.muted {
 		font-size: 0.9rem;
 	}
@@ -415,23 +270,5 @@
 	}
 	.empty p {
 		margin: 0;
-	}
-	@media (max-width: 40rem) {
-		.list .size,
-		.list .date {
-			display: none;
-		}
-		.bar {
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-		.bar > :global(*) {
-			flex: none;
-		}
-		.grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 0.5rem;
-		}
 	}
 </style>

@@ -90,6 +90,50 @@ type fileItem struct {
 	Modified time.Time `json:"modified"`
 	Starred  bool      `json:"starred"`
 	CanWrite bool      `json:"canWrite"`
+
+	at place
+}
+
+// place : l'emplacement réel d'un élément, quel que soit l'accès par lequel on le voit.
+type place struct {
+	Space int64
+	Path  string
+}
+
+// starItems signale les favoris parmi des éléments de provenances diverses.
+func (s *Server) starItems(ctx context.Context, u user, items []*fileItem) error {
+	rows, err := s.DB.Query(ctx, `SELECT space_id, path FROM marks WHERE user_id = $1 AND starred AND trash_id IS NULL`, u.ID)
+	if err != nil {
+		return err
+	}
+	places, err := pgx.CollectRows(rows, pgx.RowToStructByPos[place])
+	if err != nil {
+		return err
+	}
+	starred := map[place]bool{}
+	for _, p := range places {
+		starred[p] = true
+	}
+	for _, it := range items {
+		it.Starred = starred[it.at]
+	}
+	return nil
+}
+
+func pointers(list []fileItem) []*fileItem {
+	out := make([]*fileItem, len(list))
+	for i := range list {
+		out[i] = &list[i]
+	}
+	return out
+}
+
+func (s *Server) starResults(ctx context.Context, u user, list []result) error {
+	items := make([]*fileItem, len(list))
+	for i := range list {
+		items[i] = &list[i].fileItem
+	}
+	return s.starItems(ctx, u, items)
 }
 
 // within : ce chemin d'un espace est-il dans cette portion, et sous quel chemin y apparaît-il ?
@@ -119,7 +163,7 @@ func item(scopes []scope, space int64, p string) (fileItem, bool) {
 			return fileItem{}, false
 		}
 		return fileItem{Space: sc.id, Where: sc.name, Path: rel, Name: path.Base(p), Dir: info.IsDir(),
-			Size: info.Size(), Modified: info.ModTime(), CanWrite: sc.write}, true
+			Size: info.Size(), Modified: info.ModTime(), CanWrite: sc.write, at: place{space, p}}, true
 	}
 	return fileItem{}, false
 }

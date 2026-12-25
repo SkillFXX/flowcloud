@@ -96,6 +96,12 @@ export const features = { office: false, content: true, webdav: false, ai: false
 export const thumbUrl = (space, path, version = '') =>
 	`/api/spaces/${space}/thumb?path=${encodeURIComponent(path)}&v=${encodeURIComponent(version)}`;
 
+// Les types de fichiers qui peuvent avoir une vignette ; les documents bureautiques passent par OnlyOffice.
+const previewable = /\.(jpe?g|png|gif|webp|avif|heic|heif|tiff?|pdf|mp4|mov|m4v|webm|avi|mkv)$/i;
+const officeFile = /\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf|csv)$/i;
+export const thumbOf = (space, path, { name, dir, modified }) =>
+	!dir && (previewable.test(name) || (features.office && officeFile.test(name))) ? thumbUrl(space, path, modified) : '';
+
 export const fileUrl = (space, path, name = path) =>
 	`/edit?space=${space}&path=${encodeURIComponent(path)}&name=${encodeURIComponent(name.split('/').pop())}`;
 

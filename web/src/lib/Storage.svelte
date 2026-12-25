@@ -4,7 +4,9 @@
 	import { onMount } from 'svelte';
 	import { CopyCheck } from '@lucide/svelte';
 	import { api, formatSize } from './api.js';
-	import FileRows from './FileRows.svelte';
+	import { itemActions, openItem, toItem } from './items.js';
+	import FileList from './FileList.svelte';
+	import PageHead from './PageHead.svelte';
 
 	let { navigate, onchange } = $props();
 	let info = $state(null);
@@ -45,6 +47,16 @@
 		onchange();
 	};
 
+	async function run(action) {
+		try {
+			await action();
+			error = '';
+		} catch (e) {
+			error = e.message;
+		}
+		refresh();
+	}
+
 	onMount(() => {
 		load().catch(fail);
 		poll().catch(fail);
@@ -52,7 +64,12 @@
 	});
 </script>
 
-<h2>{t('storage.title')}</h2>
+<!-- Toujours en liste : ici, c'est la taille qui compte. -->
+{#snippet list(items)}
+	<FileList items={items.map(toItem)} view="list" onopen={(it) => openItem(it, navigate)} actions={(it) => itemActions(it, { navigate, run, quick: 'trash' })} />
+{/snippet}
+
+<PageHead title={t('storage.title')} toggle={false} />
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if info}
 	<h3>{t('storage.by_type')}</h3>
@@ -76,7 +93,7 @@
 		{#if dup?.failed}<p class="error">{t('storage.search_failed')}</p>{/if}
 		{#each dup?.groups ?? [] as group (group[0].space + '/' + group[0].path)}
 			<p class="group">{t('storage.copies', { count: group.length, size: formatSize(group[0].size) })}</p>
-			<FileRows items={group} {navigate} onchange={refresh} trashable />
+			{@render list(group)}
 		{:else}
 			{#if dup?.searched && !dup.failed}<p class="muted">{t('storage.no_duplicates')}</p>{/if}
 		{/each}
@@ -85,7 +102,7 @@
 
 	{#if info.biggest.length}
 		<h3>{t('storage.biggest')}</h3>
-		<FileRows items={info.biggest} {navigate} onchange={refresh} trashable />
+		{@render list(info.biggest)}
 	{/if}
 {/if}
 

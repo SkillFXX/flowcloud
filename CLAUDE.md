@@ -87,6 +87,7 @@ traduite (`fr.json` de référence). Ce fichier et les commentaires du code exis
   par `PUT /spaces/{space}/text`, donc limité à 2 Mio). Polices servies par FlowCloud (`scripts/copy-excalidraw-assets.mjs`, sans
   la police chinoise Xiaolai). À plusieurs en direct : `live.go` relaie (WebSocket) sans lire le dessin, `live.js` et `excalidraw.js` fusionnent ;
   un seul participant (« pilote ») enregistre ; sans WebSocket, chacun dessine seul.
+  Excalidraw fige d'anciens paquets : `overrides` dans `web/package.json` impose les versions corrigées (à revoir quand Excalidraw évolue).
 - Module IA (`internal/api/ai.go`, `settings.ai*`) : un seul client « compatible OpenAI » (Ollama, Gemini, ChatGPT, autre ;
   clé jamais renvoyée au navigateur). Première fonction : résumer un fichier (`POST /spaces/{space}/summary`). Recherche par
   le sens (`meaning.go`, `settings.ai_search`) : vecteurs dans `chunks`, comparés en Go. Pas de pgvector : inutile à cette échelle, et il
